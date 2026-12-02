@@ -61,4 +61,15 @@ bool resolve_target(const std::string& host, Target& out, std::string& err) {
     return true;
 }
 
+std::string reverse_dns_ipv4(const std::string& ip) {
+    net_init();
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    if (inet_pton(AF_INET, ip.c_str(), &a.sin_addr) != 1) return {};
+    char host[NI_MAXHOST] = {};
+    if (getnameinfo(reinterpret_cast<sockaddr*>(&a), sizeof a, host, sizeof host, nullptr, 0, 0) != 0) return {};
+    if (!host[0] || host == ip) return {};
+    return host;
+}
+
 }  // namespace sp

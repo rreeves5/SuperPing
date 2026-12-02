@@ -11,12 +11,20 @@
 #include <wx/sizer.h>
 #include <wx/statusbr.h>
 #include <wx/stdpaths.h>
+#include <wx/utils.h>
 
 #include <algorithm>
 #include <cmath>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
+#include "advanced_dialog.hpp"
 #include "analysis_frame.hpp"
 #include "app.hpp"
+#include "icmp.hpp"
 #include "timeutil.hpp"
 #include "version.hpp"
 
@@ -32,6 +40,8 @@ enum {
     ID_ANALYSIS,
     ID_OPEN_LOG,
     ID_CHOOSE_LOG,
+    ID_OPEN_CSV,
+    ID_ADVANCED,
     ID_COPY_LOG,
     ID_CLEAR,
 };
@@ -93,7 +103,10 @@ void MainFrame::BuildMenu() {
     file->Append(ID_STOP, "S&top\tShift+F5");
     file->AppendSeparator();
     file->Append(ID_OPEN_LOG, "&Open Log for Analysis...\tCtrl+O");
+    mi_open_csv_ = file->Append(ID_OPEN_CSV, "Open &CSV\tCtrl+Shift+O");
     file->Append(ID_CHOOSE_LOG, "Choose Log &File...");
+    file->AppendSeparator();
+    file->Append(ID_ADVANCED, "A&dvanced Options...\tCtrl+,");
     file->AppendSeparator();
     file->Append(wxID_EXIT, "E&xit\tAlt+F4");
     auto* edit = new wxMenu;
@@ -134,9 +147,12 @@ void MainFrame::BuildMenu() {
         if (d.ShowModal() == wxID_OK) {
             log_path_->SetValue(d.GetPath());
             log_on_->SetValue(true);
+            UpdateCsvOpenControl();
             UpdateStatusBar();
         }
     }, ID_CHOOSE_LOG);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { OpenCsv(); }, ID_OPEN_CSV);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { EditAdvanced(); }, ID_ADVANCED);
 }
 
 void MainFrame::BuildUi() {
@@ -177,7 +193,11 @@ void MainFrame::BuildUi() {
     timeout_ = new wxChoice(root, wxID_ANY);
     for (int t : kTimeouts) timeout_->Append(wxString::Format("%d ms", t));
     timeout_->SetSelection(2);
-    r1->Add(timeout_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(14));
+    r1->Add(timeout_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
+    advanced_ = new wxButton(root, ID_ADVANCED, "Advanced...");
+    advanced_->SetToolTip("All ping options from the Windows, Linux and macOS CLIs");
+    advanced_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { EditAdvanced(); });
+    r1->Add(advanced_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(14));
     start_ = new FlatButton(root, ID_START, "Start", FlatButton::Kind::Accent);
     stop_ = new FlatButton(root, ID_STOP, "Stop", FlatButton::Kind::Danger);
     start_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { StartPinging(); });
@@ -203,8 +223,12 @@ void MainFrame::BuildUi() {
         wxCommandEvent ev(wxEVT_MENU, ID_CHOOSE_LOG);
         ProcessWindowEvent(ev);
     });
-    r2->Add(browse_, 0, wxALIGN_CENTER_VERTICAL);
+    r2->Add(browse_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
+    open_csv_ = new wxButton(root, ID_OPEN_CSV, "Open CSV");
+    open_csv_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OpenCsv(); });
+    r2->Add(open_csv_, 0, wxALIGN_CENTER_VERTICAL);
     log_on_->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { UpdateStatusBar(); });
+    log_path_->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { UpdateCsvOpenControl(); });
     rs->Add(r2, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
 
     // ---- middle: graph + stats
@@ -239,9 +263,11 @@ void MainFrame::BuildUi() {
             const Row& x = rows_[r];
             bool ok = x.status == static_cast<std::uint8_t>(sp::Status::Reply);
             switch (c) {
-                case 0: return sp::fmt_time(x.t_ms);
+                case 0:
+                    if (disp_.timestamps) return wxString::Format("%.3f", static_cast<double>(x.t_ms) / 1000.0);
+                    return sp::fmt_time(x.t_ms);
                 case 1: return with_commas(x.seq);
-                case 2: return wxString::FromUTF8(session_host_);
+                case 2: return wxString::FromUTF8(session_name_.empty() ? session_host_ : session_name_);
                 case 3: {
                     wxString s = sp::status_name(static_cast<sp::Status>(x.status));
                     s[0] = wxToupper(s[0]);
@@ -284,7 +310,14 @@ void MainFrame::LoadSettings() {
     def.AppendDir("superping");
     log_path_->SetValue(c->Read("/log_path", def.GetFullPath()));
     log_on_->SetValue(c->ReadBool("/log_on", false));
+    adv_ = sp::AdvancedPingOptions{};
+    for (const auto& kv : sp::serialize_advanced(adv_)) {
+        wxString v;
+        if (c->Read(wxString("/advanced/") + wxString::FromUTF8(kv.first), &v)) sp::parse_advanced_field(adv_, kv.first, v.ToStdString(wxConvUTF8));
+    }
+    disp_ = sp::display_options(adv_);
     UpdateRateLabel();
+    UpdateCsvOpenControl();
 }
 
 void MainFrame::SaveSettings() {
@@ -295,6 +328,7 @@ void MainFrame::SaveSettings() {
     c->Write("/timeout_index", timeout_->GetSelection());
     c->Write("/log_path", log_path_->GetValue());
     c->Write("/log_on", log_on_->GetValue());
+    for (const auto& kv : sp::serialize_advanced(adv_)) c->Write(wxString("/advanced/") + wxString::FromUTF8(kv.first), wxString::FromUTF8(kv.second));
     c->Flush();
 }
 
@@ -321,9 +355,13 @@ void MainFrame::StartPinging() {
     cfg.interval_s = IntervalSeconds();
     cfg.size = kSizes[std::max(0, size_->GetSelection())];
     cfg.timeout_ms = kTimeouts[std::max(0, timeout_->GetSelection())];
+    std::string err;
+    if (!sp::apply_advanced(adv_, cfg, err)) {
+        wxMessageBox(wxString::FromUTF8(err), "SuperPing", wxOK | wxICON_ERROR, this);
+        return;
+    }
     if (cfg.host != session_host_ && !rows_.empty()) ClearSession();   // new host = new session
     cfg.first_seq = rows_.empty() ? 1 : rows_.back().seq + 1;
-    std::string err;
     if (log_on_->GetValue()) {
         wxFileName fn(log_path_->GetValue());
         if (!fn.DirExists()) fn.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
@@ -347,6 +385,12 @@ void MainFrame::StartPinging() {
     }
     session_host_ = cfg.host;
     session_ip_ = engine_.target().ip;
+    session_name_.clear();
+    disp_ = sp::display_options(adv_);
+    if (disp_.resolve_names && !disp_.numeric) {
+        std::string rn = sp::reverse_dns_ipv4(session_ip_);
+        if (!rn.empty()) session_name_ = rn;
+    }
     run_started_ = sp::now_ms();
     UpdateControls();
     UpdateStatusBar();
@@ -393,6 +437,7 @@ void MainFrame::DrainPending() {
         graph_->SetAverage(stats_.avg_ms());
         graph_->Refresh();
         table_->RowsChanged();
+        UpdateCsvOpenControl();
         UpdateStatusBar();
     }
     UpdateStats();   // elapsed ticks even without new samples
@@ -409,8 +454,13 @@ void MainFrame::UpdateControls() {
     log_on_->Enable(!run);
     log_path_->Enable(!run);
     browse_->Enable(!run);
-    GetMenuBar()->Enable(ID_START, !run);
-    GetMenuBar()->Enable(ID_STOP, run);
+    if (advanced_) advanced_->Enable(!run);
+    if (GetMenuBar()) {
+        GetMenuBar()->Enable(ID_START, !run);
+        GetMenuBar()->Enable(ID_STOP, run);
+        GetMenuBar()->Enable(ID_ADVANCED, !run);
+    }
+    UpdateCsvOpenControl();
 }
 
 void MainFrame::UpdateStats() {
@@ -439,9 +489,14 @@ void MainFrame::UpdateStatusBar() {
     if (!GetStatusBar()) return;
     bool run = engine_.running() || run_started_;
     SetStatusText(run ? wxString::FromUTF8("\u25CF Running") : wxString::FromUTF8("\u25CB Stopped"), 0);
-    SetStatusText(wxString::FromUTF8(session_host_.empty() ? host_->GetValue().ToStdString(wxConvUTF8) : session_host_) +
-                      (session_ip_.empty() || session_ip_ == session_host_ ? wxString() : " [" + wxString(session_ip_) + "]"),
-                  1);
+    {
+        std::string shown = session_name_.empty() ? (session_host_.empty() ? host_->GetValue().ToStdString(wxConvUTF8)
+                                                                          : session_host_)
+                                                 : session_name_;
+        SetStatusText(wxString::FromUTF8(shown) +
+                          (session_ip_.empty() || session_ip_ == shown ? wxString() : " [" + wxString(session_ip_) + "]"),
+                      1);
+    }
     SetStatusText(rate_->GetLabel(), 2);
     if (!last_error_.empty())
         SetStatusText(wxString::FromUTF8(last_error_), 3);
@@ -459,8 +514,58 @@ void MainFrame::ClearSession() {
     elapsed_prev_ms_ = 0;
     session_host_.clear();
     session_ip_.clear();
+    session_name_.clear();
     table_->RowsChanged();
     UpdateStats();
+    UpdateStatusBar();
+}
+
+void MainFrame::UpdateCsvOpenControl() {
+    const std::string path = log_path_ ? log_path_->GetValue().ToStdString(wxConvUTF8) : std::string();
+    const bool exists = !path.empty() && wxFileName::FileExists(wxString::FromUTF8(path));
+    const bool ready = sp::csv_ready_to_open(path, exists);
+    const char* why = sp::csv_not_ready_reason(path, exists);
+    const wxString tip = ready ? wxString("Open the CSV log in the system's default program")
+                               : wxString::FromUTF8(why);
+    if (open_csv_) {
+        open_csv_->Enable(ready);
+        open_csv_->SetToolTip(tip);
+    }
+    if (mi_open_csv_) {
+        mi_open_csv_->Enable(ready);
+        mi_open_csv_->SetHelp(tip);
+    }
+}
+
+void MainFrame::OpenCsv() {
+    const wxString path = log_path_->GetValue();
+    if (!sp::csv_ready_to_open(path.ToStdString(wxConvUTF8), wxFileName::FileExists(path))) {
+        UpdateCsvOpenControl();
+        return;
+    }
+    if (wxLaunchDefaultApplication(path)) return;
+#ifdef _WIN32
+    HINSTANCE rc = ShellExecuteW(nullptr, L"open", path.wc_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (reinterpret_cast<intptr_t>(rc) > 32) return;
+#else
+    wxArrayString args;
+#ifdef __APPLE__
+    args.Add("open");
+#else
+    args.Add("xdg-open");
+#endif
+    args.Add(path);
+    if (wxExecute(args, wxEXEC_ASYNC) != 0) return;
+#endif
+    wxMessageBox("Couldn't open the CSV log in the default program.", "SuperPing", wxOK | wxICON_ERROR, this);
+}
+
+void MainFrame::EditAdvanced() {
+    if (engine_.running() || run_started_) return;
+    if (!show_advanced_options(this, adv_)) return;
+    disp_ = sp::display_options(adv_);
+    SaveSettings();
+    if (table_) table_->Refresh();
     UpdateStatusBar();
 }
 

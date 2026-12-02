@@ -20,6 +20,9 @@ struct Target {
 // Resolves a hostname or dotted IPv4 address (IPv4 only in Beta 0.01).
 bool resolve_target(const std::string& host, Target& out, std::string& err);
 
+// Reverse-DNS of a dotted IPv4 address; empty when none is found (Windows ping -a).
+std::string reverse_dns_ipv4(const std::string& ip);
+
 struct EchoResult {
     Status status = Status::Timeout;
     double rtt_ms = 0;

@@ -16,7 +16,8 @@ version (`superping`), both in C++17 with no runtime to install.
 - A **live latency graph** covers the last 90 s, with timeouts and outages shaded red and a dashed average line.
 - **Session stats** show sent, received, loss %, min / avg / max / jitter (ms) and elapsed time.
 - A **scrolling ping log** has timestamps and tints timeout rows red. A **status bar** sits at the bottom.
-- **Log to file** appends every result to a CSV file you choose.
+- **Log to file** appends every result to a CSV file you choose. **File > Open CSV** (and the Open CSV button next to the path) opens that log in the system's default program on Windows, macOS and Linux. The command is disabled, with a tooltip, until a log file exists.
+- **File > Advanced Options** (and the Advanced… button) is the union of every ping option the Windows, Linux and macOS CLIs support: count and deadline, stop after the first reply, Don't Fragment, TTL, TOS, reverse DNS, numeric output, Unix timestamps, source address, interface, and IPv4/IPv6. Settings are saved. Options the engine cannot honour (source address, interface, IPv6, and CLI-only quiet/verbose/outstanding) stay visible but greyed, with a tooltip explaining why.
 - The menus are **File / Edit / View / Analysis / Help**. The theme is **dark by default**, with a **Dark / Light** switch on the toolbar and under View.
 - **Analysis > Outage Analysis** opens a separate window that analyzes the current session or a CSV log
   you load:
@@ -162,8 +163,8 @@ CI (`.github/workflows/ci.yml`) builds and tests the CLI and builds the GUI on L
 ## Layout
 
 ```
-src/      core library + CLI: icmp_{windows,posix,common}.cpp, engine (scheduler), stats, dashboard (CLI live chart + stats panel), csvlog, analysis, cli
-gui/      wxWidgets app: main_frame, analysis_frame, widgets (graph, tables, tiles), theme, app (About)
+src/      core library + CLI: icmp_{windows,posix,common}.cpp, engine (scheduler), stats, dashboard (CLI live chart + stats panel), csvlog, analysis, ping_options (GUI Advanced mapping), cli
+gui/      wxWidgets app: main_frame, advanced_dialog, analysis_frame, widgets (graph, tables, tiles), theme, app (About)
 tests/    doctest unit tests (CSV parsing, analysis heuristics, CLI, engine) + synthetic sample week
 tools/    make_icon.py (app icon), make_sample_log.cpp (writes the sample week as CSV)
 ```

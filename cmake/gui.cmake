@@ -49,7 +49,7 @@ else()
   set(SUPERPING_WX_LIBS ${wxWidgets_LIBRARIES})
 endif()
 
-set(SUPERPING_GUI_SOURCES gui/app.cpp gui/theme.cpp gui/widgets.cpp gui/main_frame.cpp gui/analysis_frame.cpp)
+set(SUPERPING_GUI_SOURCES gui/app.cpp gui/theme.cpp gui/widgets.cpp gui/main_frame.cpp gui/analysis_frame.cpp gui/advanced_dialog.cpp)
 if(WIN32)
   configure_file(gui/res/superping-gui.manifest.in ${CMAKE_CURRENT_BINARY_DIR}/superping-gui.manifest @ONLY)
   configure_file(gui/res/superping-gui.rc.in ${CMAKE_CURRENT_BINARY_DIR}/superping-gui.rc @ONLY)

@@ -12,6 +12,7 @@
 
 #include "csvlog.hpp"
 #include "engine.hpp"
+#include "ping_options.hpp"
 #include "stats.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
@@ -63,6 +64,9 @@ private:
     void UpdateStatusBar();
     void ClearSession();
     void CopyLog();
+    void OpenCsv();
+    void EditAdvanced();
+    void UpdateCsvOpenControl();
     double IntervalSeconds() const;
     void UpdateRateLabel();
 
@@ -78,6 +82,9 @@ private:
     wxCheckBox* log_on_ = nullptr;
     wxTextCtrl* log_path_ = nullptr;
     wxButton* browse_ = nullptr;
+    wxButton* open_csv_ = nullptr;
+    wxButton* advanced_ = nullptr;
+    wxMenuItem* mi_open_csv_ = nullptr;
     Card* graph_card_ = nullptr;
     Card* log_card_ = nullptr;
     LatencyGraph* graph_ = nullptr;
@@ -86,12 +93,15 @@ private:
     wxMenuItem* mi_dark_ = nullptr;
     wxMenuItem* mi_light_ = nullptr;
 
+    sp::AdvancedPingOptions adv_;
+    sp::DisplayOptions disp_;
+
     // session
     sp::PingEngine engine_;
     sp::CsvWriter csv_;
     sp::Stats stats_;
     std::vector<Row> rows_;
-    std::string session_host_, session_ip_;
+    std::string session_host_, session_ip_, session_name_;
     std::int64_t run_started_ = 0;      // wall ms when the current run started (0 = stopped)
     std::int64_t elapsed_prev_ms_ = 0;  // earlier runs in this session
     std::mutex pending_mu_;

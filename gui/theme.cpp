@@ -6,6 +6,8 @@
 #include <wx/choice.h>
 #include <wx/settings.h>
 #include <wx/stattext.h>
+#include <wx/spinctrl.h>
+#include <wx/statbox.h>
 #include <wx/textctrl.h>
 #include <wx/toplevel.h>
 
@@ -63,7 +65,7 @@ void recolour(wxWindow* w, const wxColour& parent_bg) {
     if (auto* c = dynamic_cast<Card*>(w)) {
         bg = pal().card;
         c->SetBackgroundColour(bg);
-    } else if (dynamic_cast<wxTextCtrl*>(w)) {
+    } else if (dynamic_cast<wxTextCtrl*>(w) || dynamic_cast<wxSpinCtrl*>(w) || dynamic_cast<wxSpinCtrlDouble*>(w)) {
         w->SetBackgroundColour(pal().card2);
         w->SetForegroundColour(pal().text);
     } else if (dynamic_cast<wxStaticText*>(w) || dynamic_cast<wxCheckBox*>(w)) {
