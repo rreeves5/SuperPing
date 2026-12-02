@@ -42,7 +42,7 @@ version (`superping`), both in C++17 with no runtime to install.
 
 ## Command line
 
-The CLI uses each operating system's native `ping` flags, chosen at compile time. SuperPing extras (`--log`, `--analyze`, `--interval`, `--min-outage`, `--color`) are long options on every platform.
+The CLI uses each operating system's native `ping` flags, chosen at compile time. SuperPing extras (`--log`, `--analyze`, `--interval`, `--min-outage`, `--color`, `--no-color`, `--dashboard`, `--no-dashboard`, `--ascii`) are long options on every platform.
 
 ```
 superping <host> [native ping flags] [--log file.csv] [--interval SEC]
@@ -62,6 +62,24 @@ superping --analyze file.csv [--min-outage N]
 | Quiet | — | `-q` | `-q` |
 | Other supported | `-a` (reverse DNS), `-v TOS`, `-4` | `-D` (timestamps), `-O` (outstanding), `-n`, `-v`, `-4`, `-V` | `-o` (stop after one reply), `-n`, `-v`, `-4` |
 | IPv6 | `-6` errors (IPv4 only) | `-6` errors | `-6` errors |
+
+### Live dashboard
+
+On an interactive terminal the CLI draws the same two panels as the GUI, redrawn in place four times a second:
+
+- **Live latency**: a rolling ~90 s chart (Unicode block characters, y-axis in ms, x-axis `-90 s` ... `now`) with a dashed average line, a cyan latency area and red bands where probes timed out.
+- **Session stats**: SENT, RECEIVED (green), LOSS % (green with no loss, yellow below 5 %, red from 5 %), MIN, AVG, MAX, JITTER (ms) and ELAPSED.
+
+It adapts to the terminal size (a compact two-line stats view on small terminals) and follows resizes. Ctrl+C restores the cursor, leaves the last frame on screen and prints the usual ping summary. Piped output, `-q`, `TERM=dumb` and consoles without ANSI support get the plain ping lines instead.
+
+| Option | Effect |
+|---|---|
+| `--no-dashboard` | plain ping lines even on a terminal |
+| `--dashboard` | draw the dashboard even when stdout is not a terminal |
+| `--no-color`, `--color never` | no colors (the `NO_COLOR` variable is honored too) |
+| `--ascii` | plain ASCII instead of block/box characters (chosen automatically when the locale is not UTF-8) |
+
+On Windows the CLI turns on virtual-terminal processing (`ENABLE_VIRTUAL_TERMINAL_PROCESSING`) and falls back to plain lines when the console refuses. Windows `ping.exe` sends 4 echoes by default, so use `-t` for a continuous dashboard there.
 
 Unsupported native flags (record/source route, flood, preload, pattern, source address, and similar) print a clear error and exit. Reply and summary lines follow that OS's usual `ping` wording.
 
@@ -144,7 +162,7 @@ CI (`.github/workflows/ci.yml`) builds and tests the CLI and builds the GUI on L
 ## Layout
 
 ```
-src/      core library + CLI: icmp_{windows,posix,common}.cpp, engine (scheduler), stats, csvlog, analysis, cli
+src/      core library + CLI: icmp_{windows,posix,common}.cpp, engine (scheduler), stats, dashboard (CLI live chart + stats panel), csvlog, analysis, cli
 gui/      wxWidgets app: main_frame, analysis_frame, widgets (graph, tables, tiles), theme, app (About)
 tests/    doctest unit tests (CSV parsing, analysis heuristics, CLI, engine) + synthetic sample week
 tools/    make_icon.py (app icon), make_sample_log.cpp (writes the sample week as CSV)

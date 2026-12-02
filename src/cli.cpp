@@ -12,6 +12,7 @@
 
 #include "analysis.hpp"
 #include "csvlog.hpp"
+#include "dashboard.hpp"
 #include "stats.hpp"
 #include "timeutil.hpp"
 #include "version.hpp"
@@ -19,9 +20,13 @@
 #ifdef _WIN32
 #include <io.h>
 #include <windows.h>
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
 #define isatty _isatty
 #define fileno _fileno
 #else
+#include <sys/ioctl.h>
 #include <unistd.h>
 #endif
 
@@ -34,12 +39,64 @@
 
 namespace sp {
 
+namespace {
+bool g_vt_ok = false;   // stdout understands ANSI escape codes (always on POSIX; needs VT processing on Windows)
+
+// Terminal size in character cells; falls back to $COLUMNS/$LINES, then 80x24.
+void terminal_size(int& cols, int& rows) {
+    cols = 80;
+    rows = 24;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO ci;
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &ci)) {
+        cols = ci.srWindow.Right - ci.srWindow.Left + 1;
+        rows = ci.srWindow.Bottom - ci.srWindow.Top + 1;
+        return;
+    }
+#else
+    struct winsize ws;
+    std::memset(&ws, 0, sizeof ws);
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0 && ws.ws_row > 0) {
+        cols = ws.ws_col;
+        rows = ws.ws_row;
+        return;
+    }
+#endif
+    if (const char* c = std::getenv("COLUMNS")) {
+        int v = std::atoi(c);
+        if (v > 0) cols = v;
+    }
+    if (const char* l = std::getenv("LINES")) {
+        int v = std::atoi(l);
+        if (v > 0) rows = v;
+    }
+}
+
+// Shows the cursor again and resets colors however run_cli() is left.
+struct CursorGuard {
+    bool active = false;
+    ~CursorGuard() {
+        if (!active) return;
+        std::fputs(ANSI_RESET, stdout);
+        std::fputs(ANSI_SHOW_CURSOR, stdout);
+        std::fflush(stdout);
+    }
+};
+}  // namespace
+
 void console_init() {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD mode = 0;
-    if (h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode)) SetConsoleMode(h, mode | 0x0004);
+    g_vt_ok = false;
+    if (h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode)) {
+        // Windows 10+ consoles accept ANSI codes once VT processing is on; older ones refuse and we fall back to plain text.
+        g_vt_ok = ((mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0) ||
+                  (SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0);
+    }
+#else
+    g_vt_ok = true;
 #endif
 }
 
@@ -59,7 +116,11 @@ static std::string extras_help() {
            "      --log FILE       append every result to a CSV log\n"
            "      --analyze FILE   heuristic outage analysis of a CSV log (no pinging)\n"
            "      --min-outage N   lost packets in a row that count as an outage (default 2)\n"
-           "      --color WHEN     auto | always | never\n"
+           "      --color WHEN     auto | always | never (NO_COLOR is honored)\n"
+           "      --no-color       same as --color never\n"
+           "      --no-dashboard   plain ping lines even on a terminal (the live dashboard is the default there)\n"
+           "      --dashboard      draw the live dashboard even when output is not a terminal\n"
+           "      --ascii          dashboard without Unicode block and box characters\n"
            "      --version        print the version\n"
            "      --help           this help\n";
 }
@@ -340,6 +401,16 @@ bool parse_cli(const std::vector<std::string>& args, CliOptions& o, std::string&
                     err = "--color must be auto, always or never";
                     return false;
                 }
+            } else if (a == "--no-color") {
+                o.color = "never";
+            } else if (a == "--no-dashboard") {
+                o.no_dashboard = true;
+                o.force_dashboard = false;
+            } else if (a == "--dashboard") {
+                o.force_dashboard = true;
+                o.no_dashboard = false;
+            } else if (a == "--ascii") {
+                o.ascii = true;
             } else {
                 err = "unknown option " + raw;
                 return false;
@@ -603,7 +674,8 @@ int run_cli(int argc, char** argv) {
         std::printf("SuperPing %s\n%s\n", VERSION_LABEL, COPYRIGHT);
         return 0;
     }
-    const bool color = o.color == "always" || (o.color == "auto" && isatty(fileno(stdout)) && !std::getenv("NO_COLOR"));
+    const bool tty = isatty(fileno(stdout)) != 0;
+    const bool color = o.color == "always" || (o.color == "auto" && tty && g_vt_ok && !std::getenv("NO_COLOR"));
     auto C = [&](const char* code) { return color ? std::string("\x1b[") + code + "m" : std::string(); };
     const PingDialect d = o.dialect;
 
@@ -630,6 +702,15 @@ int run_cli(int argc, char** argv) {
         return 1;
     }
     Stats st;
+    LatencyWindow win(90.0);
+    const bool dash = dashboard_wanted(o.no_dashboard, o.force_dashboard, o.quiet, tty, g_vt_ok, std::getenv("TERM"));
+    DashStyle dstyle;
+    dstyle.color = color;
+#ifdef _WIN32
+    dstyle.unicode = !o.ascii;
+#else
+    dstyle.unicode = !o.ascii && locale_is_utf8(std::getenv("LC_ALL"), std::getenv("LC_CTYPE"), std::getenv("LANG"));
+#endif
     std::mutex out_mu;
     std::string fatal;
     const auto t_start = std::chrono::steady_clock::now();
@@ -645,6 +726,10 @@ int run_cli(int argc, char** argv) {
             std::lock_guard<std::mutex> lk(out_mu);
             st.add(s);
             log.write(s);
+            if (dash) {
+                win.add(s);
+                return;
+            }
             if (o.quiet) return;
             std::string prefix;
             if (o.timestamps) {
@@ -719,9 +804,54 @@ int run_cli(int argc, char** argv) {
         std::printf("\n");
         std::fflush(stdout);
     }
-    while (engine.running()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CursorGuard cursor;
+    std::string dash_title;
+    std::size_t prev_lines = 0;
+    int prev_cols = -1, prev_rows = -1;
+    auto redraw = [&]() {
+        int cols = 80, rows = 24;
+        terminal_size(cols, rows);
+        const double elapsed_s =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
+        std::vector<std::string> lines;
+        {
+            std::lock_guard<std::mutex> lk(out_mu);
+            lines = render_dashboard(dash_title, st, win, elapsed_s, now_ms(), cols, rows, dstyle);
+        }
+        const bool resized = prev_lines > 0 && (cols != prev_cols || rows != prev_rows);
+        std::fputs(frame_update(lines, prev_lines, resized).c_str(), stdout);
+        std::fflush(stdout);
+        prev_lines = lines.size();
+        prev_cols = cols;
+        prev_rows = rows;
+    };
+    if (dash) {
+        char ivl[32];
+        std::snprintf(ivl, sizeof ivl, "%g", o.ping.interval_s);
+        dash_title = std::string("SuperPing ") + VERSION_LABEL + " - " + o.ping.host +
+                     (engine.target().ip == o.ping.host ? "" : " (" + engine.target().ip + ")") + " - every " + ivl +
+                     " s - Ctrl+C to stop";
+        std::fputs(ANSI_HIDE_CURSOR, stdout);
+        std::fflush(stdout);
+        cursor.active = true;
+    }
+    auto last_draw = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+    while (engine.running()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        if (dash && std::chrono::steady_clock::now() - last_draw >= std::chrono::milliseconds(200)) {
+            redraw();
+            last_draw = std::chrono::steady_clock::now();
+        }
+    }
     engine.stop();
     g_engine = nullptr;
+    if (dash) {
+        redraw();   // final frame stays on screen above the summary
+        std::fputs(ANSI_RESET, stdout);
+        std::fputs(ANSI_SHOW_CURSOR, stdout);
+        std::fflush(stdout);
+        cursor.active = false;
+    }
     log.close();
     const auto elapsed_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t_start).count();

@@ -40,6 +40,9 @@ struct CliOptions {
     bool timestamps = false;      // Linux -D
     bool outstanding = false;     // Linux -O
     bool verbose = false;
+    bool no_dashboard = false;    // --no-dashboard: plain ping lines even on a terminal
+    bool force_dashboard = false; // --dashboard: draw the dashboard even when stdout is not a terminal
+    bool ascii = false;           // --ascii: dashboard without Unicode block/box characters
 };
 
 // Parses argv (without argv[0]). The 3-argument form uses kNativeDialect.
