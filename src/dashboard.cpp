@@ -131,10 +131,10 @@ std::string fmt_elapsed(double seconds) {
     return b;
 }
 
-Severity loss_severity(double pct) {
-    if (pct <= 0.0) return Severity::Good;
-    if (pct < 5.0) return Severity::Warn;
-    return Severity::Bad;
+LossSeverity loss_severity(double pct) {
+    if (pct <= 0.0) return LossSeverity::Good;
+    if (pct < 5.0) return LossSeverity::Warn;
+    return LossSeverity::Bad;
 }
 
 double nice_ceil(double v) {
@@ -294,9 +294,9 @@ std::vector<Tile> make_tiles(const Stats& s, double elapsed_s) {
     const bool have = s.received > 0;
     const char* loss_code = GREEN;
     switch (loss_severity(s.loss_pct())) {
-        case Severity::Good: loss_code = GREEN; break;
-        case Severity::Warn: loss_code = YELLOW; break;
-        case Severity::Bad: loss_code = "1;31"; break;
+        case LossSeverity::Good: loss_code = GREEN; break;
+        case LossSeverity::Warn: loss_code = YELLOW; break;
+        case LossSeverity::Bad: loss_code = "1;31"; break;
     }
     return {
         {"SENT", std::to_string(s.sent), nullptr},

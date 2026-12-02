@@ -69,11 +69,11 @@ TEST_CASE("stat formatting") {
 }
 
 TEST_CASE("loss severity picks the color") {
-    CHECK(loss_severity(0) == Severity::Good);
-    CHECK(loss_severity(0.5) == Severity::Warn);
-    CHECK(loss_severity(4.9) == Severity::Warn);
-    CHECK(loss_severity(5) == Severity::Bad);
-    CHECK(loss_severity(100) == Severity::Bad);
+    CHECK(loss_severity(0) == LossSeverity::Good);
+    CHECK(loss_severity(0.5) == LossSeverity::Warn);
+    CHECK(loss_severity(4.9) == LossSeverity::Warn);
+    CHECK(loss_severity(5) == LossSeverity::Bad);
+    CHECK(loss_severity(100) == LossSeverity::Bad);
 }
 
 TEST_CASE("y axis top is 1, 2 or 5 times a power of ten") {

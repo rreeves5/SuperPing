@@ -48,8 +48,8 @@ std::vector<ChartColumn> bucket_window(const LatencyWindow& w, std::int64_t now_
 std::string fmt_stat_ms(double ms);          // "0.06", "16.2", "123"
 std::string fmt_loss_pct(double pct);        // "0.0", "12.3"
 std::string fmt_elapsed(double seconds);     // "00:01:23", "01:02:05"
-enum class Severity { Good, Warn, Bad };
-Severity loss_severity(double pct);          // 0 = Good, below 5 = Warn, else Bad
+enum class LossSeverity { Good, Warn, Bad };
+LossSeverity loss_severity(double pct);          // 0 = Good, below 5 = Warn, else Bad
 double nice_ceil(double v);                  // 1, 2, 5 x 10^n at or above v (chart y-axis top)
 
 // ---- text helpers (ANSI-aware)

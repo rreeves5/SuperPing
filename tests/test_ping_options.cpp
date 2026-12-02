@@ -14,8 +14,10 @@ TEST_CASE("catalog covers every group and every option id") {
     for (AdvOptionId id : kAdvOptionIds) {
         const AdvOptionDesc& d = describe_option(id);
         CHECK(d.id == id);
-        CHECK(d.label && d.label[0]);
-        CHECK(d.group_name && d.group_name[0]);
+        CHECK(d.label != nullptr);
+        CHECK(d.label[0] != '\0');
+        CHECK(d.group_name != nullptr);
+        CHECK(d.group_name[0] != '\0');
         CHECK(std::string(d.group_name) == adv_group_name(d.group));
         groups.insert(d.group);
         CHECK(ids.insert(id).second);
