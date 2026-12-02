@@ -21,8 +21,20 @@ bool validate_config(PingConfig& c, std::string& err) {
         err = "packet size must be 0-65500 bytes";
         return false;
     }
-    if (c.timeout_ms < 10 || c.timeout_ms > 60000) {
-        err = "timeout must be 10-60000 ms";
+    if (c.timeout_ms < 1 || c.timeout_ms > 3600000) {
+        err = "timeout must be 1-3600000 ms";
+        return false;
+    }
+    if (c.ttl < 0 || c.ttl > 255) {
+        err = "TTL must be 1-255";
+        return false;
+    }
+    if (c.tos < -1 || c.tos > 255) {
+        err = "TOS must be 0-255";
+        return false;
+    }
+    if (c.deadline_s < 0) {
+        err = "deadline must be >= 0";
         return false;
     }
     if (c.count < 0) c.count = 0;
@@ -76,9 +88,15 @@ void PingEngine::run() {
             ++in_flight_;
         }
         Target t = target_;
-        int size = cfg_.size, tmo = cfg_.timeout_ms;
-        std::thread([this, s, t, size, tmo]() mutable {
-            EchoResult r = icmp_echo(t, size, tmo, static_cast<std::uint16_t>(s.seq & 0xFFFF));
+        EchoOptions eo;
+        eo.payload = cfg_.size;
+        eo.timeout_ms = cfg_.timeout_ms;
+        eo.seq = static_cast<std::uint16_t>(s.seq & 0xFFFF);
+        eo.ttl = cfg_.ttl;
+        eo.tos = cfg_.tos;
+        eo.dont_fragment = cfg_.dont_fragment;
+        std::thread([this, s, t, eo]() mutable {
+            EchoResult r = icmp_echo(t, eo);
             s.status = r.status;
             s.rtt_ms = r.rtt_ms;
             s.ttl = r.ttl;
@@ -93,7 +111,9 @@ void PingEngine::run() {
     };
 
     for (;;) {
-        const bool more = !stop_ && (cfg_.count == 0 || next_seq - first < cfg_.count);
+        bool more = !stop_ && (cfg_.count == 0 || next_seq - first < cfg_.count);
+        if (more && cfg_.deadline_s > 0 && clk::now() >= t0 + std::chrono::duration_cast<clk::duration>(std::chrono::duration<double>(cfg_.deadline_s)))
+            more = false;
         const auto due = t0 + period * (next_seq - first);
         if (more && clk::now() >= due) {
             launch(next_seq++);
@@ -107,6 +127,7 @@ void PingEngine::run() {
             ++emit_seq;
             lk.unlock();
             if (on_sample_) on_sample_(s);
+            if (cfg_.stop_after_reply && s.status == Status::Reply) stop_ = true;
             lk.lock();
         }
         if (fatal.empty() && !fatal_.empty()) fatal = fatal_;   // no ICMP access at all: report once and stop

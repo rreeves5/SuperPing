@@ -24,8 +24,10 @@ void net_init() {
 
 std::string icmp_backend() { return "IcmpSendEcho"; }
 
-EchoResult icmp_echo(const Target& t, int payload, int timeout_ms, std::uint16_t /*seq*/) {
+EchoResult icmp_echo(const Target& t, const EchoOptions& opt) {
     EchoResult r;
+    int payload = opt.payload;
+    int timeout_ms = opt.timeout_ms;
     if (payload < 0) payload = 0;
     if (payload > 65500) payload = 65500;
     HANDLE h = IcmpCreateFile();
@@ -38,12 +40,14 @@ EchoResult icmp_echo(const Target& t, int payload, int timeout_ms, std::uint16_t
     std::vector<char> data(static_cast<size_t>(payload));
     for (int i = 0; i < payload; ++i) data[static_cast<size_t>(i)] = static_cast<char>('a' + i % 23);
     std::vector<unsigned char> reply(sizeof(ICMP_ECHO_REPLY) + static_cast<size_t>(payload) + 8 + 64);
-    IP_OPTION_INFORMATION opt{};
-    opt.Ttl = 128;
+    IP_OPTION_INFORMATION ipopt{};
+    ipopt.Ttl = opt.ttl > 0 ? static_cast<UCHAR>(opt.ttl) : 128;
+    if (opt.tos >= 0) ipopt.Tos = static_cast<UCHAR>(opt.tos);
+    if (opt.dont_fragment) ipopt.Flags = IP_FLAG_DF;
 
     auto t0 = std::chrono::steady_clock::now();
     DWORD n = IcmpSendEcho(h, static_cast<IPAddr>(t.addr), payload ? data.data() : nullptr,
-                           static_cast<WORD>(payload), &opt, reply.data(), static_cast<DWORD>(reply.size()),
+                           static_cast<WORD>(payload), &ipopt, reply.data(), static_cast<DWORD>(reply.size()),
                            static_cast<DWORD>(timeout_ms));
     auto t1 = std::chrono::steady_clock::now();
     DWORD err = n ? 0 : GetLastError();

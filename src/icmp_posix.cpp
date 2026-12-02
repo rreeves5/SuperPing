@@ -42,8 +42,11 @@ std::string icmp_backend() {
     return g_backend;
 }
 
-EchoResult icmp_echo(const Target& t, int payload, int timeout_ms, std::uint16_t seq) {
+EchoResult icmp_echo(const Target& t, const EchoOptions& opt) {
     EchoResult r;
+    int payload = opt.payload;
+    int timeout_ms = opt.timeout_ms;
+    std::uint16_t seq = opt.seq;
     if (payload < 0) payload = 0;
     if (payload > 65500) payload = 65500;
 
@@ -75,6 +78,23 @@ EchoResult icmp_echo(const Target& t, int payload, int timeout_ms, std::uint16_t
     int on = 1;
     if (!raw) setsockopt(s.fd, IPPROTO_IP, IP_RECVTTL, &on, sizeof on);
 #endif
+    if (opt.ttl > 0) {
+        int ttl = opt.ttl;
+        setsockopt(s.fd, IPPROTO_IP, IP_TTL, &ttl, sizeof ttl);
+    }
+    if (opt.tos >= 0) {
+        int tos = opt.tos;
+        setsockopt(s.fd, IPPROTO_IP, IP_TOS, &tos, sizeof tos);
+    }
+    if (opt.dont_fragment) {
+#if defined(IP_DONTFRAG)
+        int df = 1;
+        setsockopt(s.fd, IPPROTO_IP, IP_DONTFRAG, &df, sizeof df);
+#elif defined(IP_MTU_DISCOVER) && defined(IP_PMTUDISC_DO)
+        int v = IP_PMTUDISC_DO;
+        setsockopt(s.fd, IPPROTO_IP, IP_MTU_DISCOVER, &v, sizeof v);
+#endif
+    }
 
     const std::uint16_t id = random_id();
 #ifdef __linux__

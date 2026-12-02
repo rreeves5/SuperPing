@@ -29,8 +29,17 @@ struct EchoResult {
     bool fatal = false;   // no ICMP access at all (no point in sending more)
 };
 
-// Sends one echo request with `payload` bytes and waits up to `timeout_ms` for the reply.
-EchoResult icmp_echo(const Target& t, int payload, int timeout_ms, std::uint16_t seq);
+struct EchoOptions {
+    int payload = 32;
+    int timeout_ms = 1000;
+    std::uint16_t seq = 0;
+    int ttl = 0;              // 0 = OS default
+    int tos = -1;             // -1 = unset
+    bool dont_fragment = false;
+};
+
+// Sends one echo request and waits up to timeout_ms for the reply.
+EchoResult icmp_echo(const Target& t, const EchoOptions& opt);
 
 // Which mechanism the last successful socket used: "IcmpSendEcho", "ICMP datagram socket", "raw ICMP socket".
 std::string icmp_backend();

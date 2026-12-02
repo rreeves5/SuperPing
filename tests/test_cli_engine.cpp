@@ -10,19 +10,19 @@
 
 using namespace sp;
 
-TEST_CASE("cli defaults and options") {
+TEST_CASE("Linux iputils flag dialect") {
     CliOptions o;
     std::string err;
-    REQUIRE(parse_cli({"8.8.8.8"}, o, err));
+    REQUIRE(parse_cli({"8.8.8.8"}, o, err, PingDialect::Linux));
     CHECK(o.ping.host == "8.8.8.8");
     CHECK(o.ping.interval_s == 1.0);
-    CHECK(o.ping.size == 32);
+    CHECK(o.ping.size == 56);
     CHECK(o.ping.timeout_ms == 1000);
     CHECK(o.ping.count == 0);
-    CHECK_FALSE(o.interval_given);
 
     CliOptions p;
-    REQUIRE(parse_cli({"-i", "0.25", "example.com", "-s", "64", "-t", "500", "-c", "10", "--log", "ping.csv"}, p, err));
+    REQUIRE(parse_cli({"-i", "0.25", "example.com", "-s", "64", "-W", "0.5", "-c", "10", "--log", "ping.csv"}, p, err,
+                      PingDialect::Linux));
     CHECK(p.ping.host == "example.com");
     CHECK(p.ping.interval_s == 0.25);
     CHECK(p.interval_given);
@@ -32,30 +32,122 @@ TEST_CASE("cli defaults and options") {
     CHECK(p.log_path == "ping.csv");
 
     CliOptions q;
-    REQUIRE(parse_cli({"--analyze=ping.csv", "--min-outage", "3"}, q, err));
-    CHECK(q.analyze_path == "ping.csv");
-    CHECK(q.min_outage == 3);
+    REQUIRE(parse_cli({"-c4", "-t", "64", "-w", "30", "-qDO", "8.8.8.8"}, q, err, PingDialect::Linux));
+    CHECK(q.ping.count == 4);
+    CHECK(q.ping.ttl == 64);
+    CHECK(q.ping.deadline_s == 30);
+    CHECK(q.quiet);
+    CHECK(q.timestamps);
+    CHECK(q.outstanding);
+
+    CliOptions a;
+    REQUIRE(parse_cli({"--analyze=ping.csv", "--min-outage", "3"}, a, err, PingDialect::Linux));
+    CHECK(a.analyze_path == "ping.csv");
+    CHECK(a.min_outage == 3);
+
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-i", "zero"}, o, err, PingDialect::Linux));
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-s", "70000"}, o, err, PingDialect::Linux));
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-c"}, o, err, PingDialect::Linux));
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-f"}, o, err, PingDialect::Linux));
+    CHECK(err.find("flood") != std::string::npos);
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-6"}, o, err, PingDialect::Linux));
+    CHECK(err.find("IPv6") != std::string::npos);
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-I", "eth0"}, o, err, PingDialect::Linux));
 }
 
-TEST_CASE("cli errors") {
-    std::string err;
+TEST_CASE("Windows ping.exe flag dialect") {
     CliOptions o;
-    CHECK_FALSE(parse_cli({}, o, err));
-    CHECK_FALSE(parse_cli({"8.8.8.8", "-i", "zero"}, o, err));
-    CHECK_FALSE(parse_cli({"8.8.8.8", "-i", "-1"}, o, err));
-    CHECK_FALSE(parse_cli({"8.8.8.8", "-s", "70000"}, o, err));
-    CHECK_FALSE(parse_cli({"8.8.8.8", "-c"}, o, err));
-    CHECK_FALSE(parse_cli({"8.8.8.8", "--bogus"}, o, err));
-    CHECK_FALSE(parse_cli({"a", "b"}, o, err));
+    std::string err;
+    REQUIRE(parse_cli({"8.8.8.8"}, o, err, PingDialect::Windows));
+    CHECK(o.ping.size == 32);
+    CHECK(o.ping.timeout_ms == 4000);
+    CHECK(o.ping.count == 4);  // Windows default is 4 echoes, not infinite
+
+    CliOptions t;
+    REQUIRE(parse_cli({"-t", "8.8.8.8"}, t, err, PingDialect::Windows));
+    CHECK(t.until_stopped);
+    CHECK(t.ping.count == 0);
+
+    CliOptions p;
+    REQUIRE(parse_cli({"-n", "10", "-l", "64", "-w", "500", "-i", "32", "-a", "-f", "-v", "16", "-4", "example.com"}, p, err,
+                      PingDialect::Windows));
+    CHECK(p.ping.host == "example.com");
+    CHECK(p.ping.count == 10);
+    CHECK(p.ping.size == 64);
+    CHECK(p.ping.timeout_ms == 500);
+    CHECK(p.ping.ttl == 32);
+    CHECK(p.resolve_names);
+    CHECK(p.ping.dont_fragment);
+    CHECK(p.ping.tos == 16);
+
+    CliOptions c;
+    REQUIRE(parse_cli({"/N", "3", "/L", "32", "8.8.8.8"}, c, err, PingDialect::Windows));  // case and slash
+    CHECK(c.ping.count == 3);
+    CHECK(c.ping.size == 32);
+
+    REQUIRE(parse_cli({"8.8.8.8", "--interval", "0.25", "--log", "ping.csv"}, p, err, PingDialect::Windows));
+    CHECK(p.ping.interval_s == 0.25);
+    CHECK(p.log_path == "ping.csv");
+
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-c", "4"}, o, err, PingDialect::Windows));  // -c is compartment, not count
+    CHECK(err.find("-n") != std::string::npos);
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-r", "4"}, o, err, PingDialect::Windows));
+    CHECK(err.find("record route") != std::string::npos);
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-6"}, o, err, PingDialect::Windows));
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-i", "0.25"}, o, err, PingDialect::Windows));  // -i is TTL, not interval
+}
+
+TEST_CASE("macOS/BSD ping flag dialect") {
+    CliOptions o;
+    std::string err;
+    REQUIRE(parse_cli({"8.8.8.8"}, o, err, PingDialect::MacOS));
+    CHECK(o.ping.size == 56);
+    CHECK(o.ping.timeout_ms == 1000);
+    CHECK(o.ping.count == 0);
+
+    CliOptions p;
+    REQUIRE(parse_cli({"-c", "5", "-i", "0.25", "-s", "32", "-t", "20", "-m", "64", "-W", "750", "-qno", "host.local"}, p, err,
+                      PingDialect::MacOS));
+    CHECK(p.ping.host == "host.local");
+    CHECK(p.ping.count == 5);
+    CHECK(p.ping.interval_s == 0.25);
+    CHECK(p.ping.size == 32);
+    CHECK(p.ping.deadline_s == 20);
+    CHECK(p.ping.ttl == 64);
+    CHECK(p.ping.timeout_ms == 750);
+    CHECK(p.quiet);
+    CHECK(p.numeric);
+    CHECK(p.ping.stop_after_reply);
+
+    CliOptions dflag;
+    REQUIRE(parse_cli({"-D", "8.8.8.8"}, dflag, err, PingDialect::MacOS));
+    CHECK(dflag.ping.dont_fragment);
+
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-f"}, o, err, PingDialect::MacOS));
+    CHECK(err.find("flood") != std::string::npos);
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-S", "1.2.3.4"}, o, err, PingDialect::MacOS));
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-6"}, o, err, PingDialect::MacOS));
+}
+
+TEST_CASE("cli common long options and errors") {
+    std::string err;
     CliOptions h;
-    CHECK(parse_cli({"--help"}, h, err));
+    CHECK(parse_cli({"--help"}, h, err, PingDialect::Linux));
     CHECK(h.show_help);
+    CHECK(parse_cli({"--version"}, h, err, PingDialect::Windows));
+    CHECK(h.show_version);
+    CHECK_FALSE(parse_cli({}, h, err, PingDialect::Linux));
+    CHECK_FALSE(parse_cli({"8.8.8.8", "--bogus"}, h, err, PingDialect::MacOS));
+    CHECK_FALSE(parse_cli({"a", "b"}, h, err, PingDialect::Windows));
+    CHECK(cli_usage(PingDialect::Windows).find("-n count") != std::string::npos);
+    CHECK(cli_usage(PingDialect::Linux).find("-W timeout") != std::string::npos);
+    CHECK(cli_usage(PingDialect::MacOS).find("-m TTL") != std::string::npos);
 }
 
 TEST_CASE("version and credits") {
-    CHECK(std::string(VERSION_LABEL) == "Beta 0.01");
+    CHECK(std::string(VERSION_LABEL) == "Beta 0.02");
     CHECK(std::string(COPYRIGHT) == "\xC2\xA9 2026 Richard Reeves");
-    CHECK(cli_usage().find("Beta 0.01") != std::string::npos);
+    CHECK(cli_usage(PingDialect::Linux).find("Beta 0.02") != std::string::npos);
 }
 
 TEST_CASE("internet checksum (RFC 1071 example)") {

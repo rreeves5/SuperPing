@@ -1,4 +1,5 @@
-// The `superping` command line.
+// The `superping` command line. Short flags match the host OS's native ping(8)/ping.exe;
+// SuperPing extras (--log, --analyze, --interval, ...) are long options on every platform.
 #pragma once
 #include <string>
 #include <vector>
@@ -7,21 +8,46 @@
 
 namespace sp {
 
+enum class PingDialect { Windows, Linux, MacOS };
+
+#if defined(_WIN32)
+inline constexpr PingDialect kNativeDialect = PingDialect::Windows;
+#elif defined(__APPLE__)
+inline constexpr PingDialect kNativeDialect = PingDialect::MacOS;
+#else
+inline constexpr PingDialect kNativeDialect = PingDialect::Linux;
+#endif
+
+const char* dialect_name(PingDialect d);
+
 struct CliOptions {
     PingConfig ping;
+    PingDialect dialect = kNativeDialect;
     bool interval_given = false;
+    bool size_given = false;
+    bool timeout_given = false;
+    bool count_given = false;
+    bool until_stopped = false;   // Windows -t
     std::string log_path;
     std::string analyze_path;
     int min_outage = 2;
     std::string color = "auto";   // auto | always | never
     bool show_help = false;
     bool show_version = false;
-    bool quiet = false;           // summary only
+    bool quiet = false;
+    bool numeric = false;         // Linux/macOS -n
+    bool resolve_names = false;   // Windows -a
+    bool timestamps = false;      // Linux -D
+    bool outstanding = false;     // Linux -O
+    bool verbose = false;
 };
 
-// Parses argv (without argv[0]). Returns false with `err` set on bad usage.
+// Parses argv (without argv[0]). The 3-argument form uses kNativeDialect.
+// Tests pass an explicit dialect so all three flag sets are checked on every OS.
 bool parse_cli(const std::vector<std::string>& args, CliOptions& o, std::string& err);
+bool parse_cli(const std::vector<std::string>& args, CliOptions& o, std::string& err, PingDialect dialect);
 std::string cli_usage();
+std::string cli_usage(PingDialect dialect);
 int run_cli(int argc, char** argv);
 void console_init();
 

@@ -4,7 +4,7 @@
 a heuristic **outage analysis**. It comes as a desktop app (`SuperPing` / `superping-gui`) and a command-line
 version (`superping`), both in C++17 with no runtime to install.
 
-© 2026 Richard Reeves. **Beta 0.01** (versions go up by 0.01 per release).
+© 2026 Richard Reeves. **Beta 0.02** (versions go up by 0.01 per release).
 
 ![SuperPing main window, dark mode](docs/gui-main-dark.png)
 
@@ -32,7 +32,7 @@ version (`superping`), both in C++17 with no runtime to install.
     - total downtime and availability
   - a Range filter (all data, 24 h, 7 days, 30 days), Copy Report and Export Report
 - **Help > About** shows SuperPing, the version and "by Richard Reeves". The Windows `.exe` files carry the same
-  credit in Explorer > Properties > Details: © 2026 Richard Reeves, version Beta 0.01.
+  credit in Explorer > Properties > Details: © 2026 Richard Reeves, version Beta 0.02.
 
 | Outage Analysis | About | Light mode |
 |---|---|---|
@@ -42,38 +42,45 @@ version (`superping`), both in C++17 with no runtime to install.
 
 ## Command line
 
+The CLI uses each operating system's native `ping` flags, chosen at compile time. SuperPing extras (`--log`, `--analyze`, `--interval`, `--min-outage`, `--color`) are long options on every platform.
+
 ```
-superping <host> [-i interval] [-s size] [-t timeout] [-c count] [--log file.csv]
+superping <host> [native ping flags] [--log file.csv] [--interval SEC]
 superping --analyze file.csv [--min-outage N]
-
-  -i, --interval SEC   seconds between pings (default 1; 0.5, 0.25, 0.1, 0.05 for sub-second)
-  -s, --size BYTES     payload size (default 32)
-  -t, --timeout MS     reply timeout in milliseconds (default 1000)
-  -c, --count N        stop after N pings (default: until Ctrl+C)
-  -q, --quiet          print only the summary
-      --log FILE       append every result to a CSV log
-      --analyze FILE   heuristic outage analysis of a CSV log (no pinging)
-      --min-outage N   lost packets in a row that count as an outage (default 2)
-      --color WHEN     auto | always | never
-  -V, --version / -h, --help
 ```
 
+| | Windows (`ping.exe`) | Linux (iputils) | macOS (BSD ping) |
+|---|---|---|---|
+| Count | `-n count` (default **4**) | `-c count` (default: until Ctrl+C) | `-c count` (default: until Ctrl+C) |
+| Until stopped | `-t` | (default) | (default) |
+| Interval | `--interval SEC` | `-i SEC` | `-i SEC` |
+| Size | `-l bytes` (default 32) | `-s bytes` (default 56) | `-s bytes` (default 56) |
+| Reply timeout | `-w ms` (default 4000) | `-W sec` (default 1) | `-W ms` (default 1000) |
+| Deadline | — | `-w sec` | `-t sec` |
+| TTL | `-i TTL` | `-t TTL` | `-m TTL` |
+| Don't fragment | `-f` | — | `-D` |
+| Quiet | — | `-q` | `-q` |
+| Other supported | `-a` (reverse DNS), `-v TOS`, `-4` | `-D` (timestamps), `-O` (outstanding), `-n`, `-v`, `-4`, `-V` | `-o` (stop after one reply), `-n`, `-v`, `-4` |
+| IPv6 | `-6` errors (IPv4 only) | `-6` errors | `-6` errors |
+
+Unsupported native flags (record/source route, flood, preload, pattern, source address, and similar) print a clear error and exit. Reply and summary lines follow that OS's usual `ping` wording.
+
 ```
-$ superping 8.8.8.8 --log ping.csv
-SuperPing Beta 0.01
-© 2026 Richard Reeves
+# Windows
+C:\> superping 8.8.8.8 -n 4 -l 32
+Pinging 8.8.8.8 with 32 bytes of data:
+Reply from 8.8.8.8: bytes=32 time=16ms TTL=117
+...
+Ping statistics for 8.8.8.8:
+    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),
 
-Pinging 8.8.8.8 with 32 bytes of data
-Interval: 1 s (default)  Logging to ping.csv
-Use -i 0.25 (or 0.1, 0.05) for sub-second intervals
-
-14:02:01 reply from 8.8.8.8: bytes=32 time=16.2 ms ttl=117
-14:02:09 request timed out
+# Linux / macOS
+$ superping 8.8.8.8 -c 4 --log ping.csv
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+64 bytes from 8.8.8.8: icmp_seq=1 ttl=117 time=16.2 ms
 ...
 --- 8.8.8.8 ping statistics ---
-200 packets transmitted, 198 received, 2 lost (1.0% loss)
-rtt min/avg/max/jitter = 12.1 / 18.3 / 54.8 / 3.2 ms
-log written to ping.csv
+4 packets transmitted, 4 received, 0% packet loss, time 3005ms
 ```
 
 The exit code is 0 when at least one reply came back, 1 when none did (or no ICMP access), and 2 for bad usage.
@@ -102,7 +109,7 @@ only `epoch_ms`, and skips bad lines.
 | macOS | unprivileged `SOCK_DGRAM` ICMP socket | No |
 | Linux | unprivileged `SOCK_DGRAM` ICMP socket, falling back to `SOCK_RAW` | No, if `net.ipv4.ping_group_range` includes your group (default on Ubuntu, Fedora and most current distros). Otherwise run `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"` or `sudo setcap cap_net_raw+ep superping` |
 
-Beta 0.01 supports IPv4 only.
+Beta 0.02 supports IPv4 only.
 
 ## Build
 

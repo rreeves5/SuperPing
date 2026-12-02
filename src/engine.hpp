@@ -23,6 +23,11 @@ struct PingConfig {
     int timeout_ms = 1000;
     long count = 0;            // 0 = until stopped
     long first_seq = 1;        // continue numbering when a session is resumed
+    int ttl = 0;               // 0 = OS default
+    int tos = -1;              // -1 = unset
+    bool dont_fragment = false;
+    double deadline_s = 0;     // 0 = no overall deadline (Linux -w / macOS -t)
+    bool stop_after_reply = false;  // macOS -o
 };
 
 // Validates and clamps; returns false with a message when the config cannot be used.
