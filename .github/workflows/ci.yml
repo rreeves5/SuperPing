@@ -54,7 +54,11 @@ jobs:
         shell: bash
         run: |
           ${{ matrix.binary }} --version
-          ${{ matrix.binary }} 127.0.0.1 -c 5 -i 0.25 --log ping.csv --color never
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            ${{ matrix.binary }} 127.0.0.1 -n 5 --interval 0.25 --log ping.csv --color never
+          else
+            ${{ matrix.binary }} 127.0.0.1 -c 5 -i 0.25 --log ping.csv --color never
+          fi
           ${{ matrix.binary }} --analyze ping.csv --color never
       - name: Stage
         shell: bash
