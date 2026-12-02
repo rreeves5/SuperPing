@@ -1,0 +1,124 @@
+#include "engine.hpp"
+
+#include <chrono>
+#include <cmath>
+
+#include "timeutil.hpp"
+
+namespace sp {
+
+bool validate_config(PingConfig& c, std::string& err) {
+    if (c.host.empty()) {
+        err = "enter a host name or IP address";
+        return false;
+    }
+    if (!(c.interval_s > 0) || c.interval_s > 3600) {
+        err = "interval must be between 0.01 and 3600 seconds";
+        return false;
+    }
+    if (c.interval_s < 0.01) c.interval_s = 0.01;
+    if (c.size < 0 || c.size > 65500) {
+        err = "packet size must be 0-65500 bytes";
+        return false;
+    }
+    if (c.timeout_ms < 10 || c.timeout_ms > 60000) {
+        err = "timeout must be 10-60000 ms";
+        return false;
+    }
+    if (c.count < 0) c.count = 0;
+    return true;
+}
+
+PingEngine::~PingEngine() { stop(); }
+
+bool PingEngine::start(const PingConfig& cfg, SampleFn on_sample, DoneFn on_done, std::string& err) {
+    stop();
+    cfg_ = cfg;
+    if (!validate_config(cfg_, err)) return false;
+    if (!resolve_target(cfg_.host, target_, err)) return false;
+    on_sample_ = std::move(on_sample);
+    on_done_ = std::move(on_done);
+    stop_ = false;
+    running_ = true;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        done_.clear();
+        in_flight_ = 0;
+        fatal_.clear();
+    }
+    thread_ = std::thread([this] { run(); });
+    return true;
+}
+
+void PingEngine::stop() {
+    request_stop();
+    if (thread_.joinable()) thread_.join();
+    running_ = false;
+}
+
+void PingEngine::run() {
+    using clk = std::chrono::steady_clock;
+    const auto period = std::chrono::duration_cast<clk::duration>(std::chrono::duration<double>(cfg_.interval_s));
+    const auto t0 = clk::now();
+    const long first = cfg_.first_seq < 1 ? 1 : cfg_.first_seq;
+    long next_seq = first;    // next probe to send
+    long emit_seq = first;    // next result to hand out
+    std::string fatal;
+
+    auto launch = [this](long seq) {
+        Sample s;
+        s.seq = seq;
+        s.t_ms = now_ms();
+        s.host = cfg_.host;
+        s.ip = target_.ip;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            ++in_flight_;
+        }
+        Target t = target_;
+        int size = cfg_.size, tmo = cfg_.timeout_ms;
+        std::thread([this, s, t, size, tmo]() mutable {
+            EchoResult r = icmp_echo(t, size, tmo, static_cast<std::uint16_t>(s.seq & 0xFFFF));
+            s.status = r.status;
+            s.rtt_ms = r.rtt_ms;
+            s.ttl = r.ttl;
+            s.bytes = r.status == Status::Reply ? r.bytes : 0;
+            s.detail = r.detail;
+            std::lock_guard<std::mutex> lk(mu_);
+            if (r.fatal && fatal_.empty()) fatal_ = r.detail;
+            done_[s.seq] = std::move(s);
+            --in_flight_;
+            cv_.notify_all();
+        }).detach();
+    };
+
+    for (;;) {
+        const bool more = !stop_ && (cfg_.count == 0 || next_seq - first < cfg_.count);
+        const auto due = t0 + period * (next_seq - first);
+        if (more && clk::now() >= due) {
+            launch(next_seq++);
+            continue;
+        }
+        // Emit whatever is ready, in order.
+        std::unique_lock<std::mutex> lk(mu_);
+        while (!done_.empty() && done_.begin()->first == emit_seq) {
+            Sample s = std::move(done_.begin()->second);
+            done_.erase(done_.begin());
+            ++emit_seq;
+            lk.unlock();
+            if (on_sample_) on_sample_(s);
+            lk.lock();
+        }
+        if (fatal.empty() && !fatal_.empty()) fatal = fatal_;   // no ICMP access at all: report once and stop
+        if (!fatal.empty()) stop_ = true;
+        if (!more && in_flight_ == 0 && done_.empty()) break;
+        if (more)
+            cv_.wait_until(lk, due);
+        else
+            cv_.wait_for(lk, std::chrono::milliseconds(50));
+    }
+    running_ = false;
+    if (on_done_) on_done_(fatal);
+}
+
+}  // namespace sp

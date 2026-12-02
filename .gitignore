@@ -1,0 +1,9 @@
+build/
+build-*/
+dist/
+out/
+*.csv
+!tests/fixtures/*.csv
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    name: superping CLI + tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-latest
+            binary: build/superping
+            artifact: superping-linux-x86_64
+            cmake_args: ""
+          - name: macos-universal
+            os: macos-latest
+            binary: build/superping
+            artifact: superping-macos-universal
+            cmake_args: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15'
+          - name: windows-x86_64
+            os: windows-latest
+            binary: build/Release/superping.exe
+            artifact: superping-windows-x86_64.exe
+            cmake_args: -A x64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Ping localhost + analyze the sample log
+        shell: bash
+        run: |
+          ${{ matrix.binary }} --version
+          ${{ matrix.binary }} 127.0.0.1 -c 5 -i 0.25 --log ping.csv --color never
+          ${{ matrix.binary }} --analyze ping.csv --color never
+      - name: Stage
+        shell: bash
+        run: mkdir -p release && cp ${{ matrix.binary }} release/${{ matrix.artifact }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.name }}
+          path: release/*
+          if-no-files-found: error
+
+  gui:
+    name: SuperPing GUI (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-latest
+            cmake_args: ""
+          - name: macos-universal
+            os: macos-latest
+            cmake_args: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15'
+          - name: windows-x86_64
+            os: windows-latest
+            cmake_args: -A x64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux - GTK 3 + image library headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libjpeg-dev libpng-dev zlib1g-dev xvfb
+      - name: Configure (wxWidgets 3.3.4 fetched and linked statically)
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSUPERPING_BUILD_GUI=ON -DSUPERPING_WX_FETCH=ON -DSUPERPING_BUILD_TESTS=OFF ${{ matrix.cmake_args }}
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target superping-gui
+      - name: Stage + smoke test
+        shell: bash
+        run: |
+          mkdir -p release
+          case "${{ runner.os }}" in
+            Linux)
+              xvfb-run -a build/superping-gui --version
+              cp build/superping-gui release/superping-gui-linux-x86_64 ;;
+            macOS)
+              app="build/SuperPing.app"
+              "$app/Contents/MacOS/SuperPing" --version
+              lipo -info "$app/Contents/MacOS/SuperPing"
+              ditto -c -k --keepParent "$app" release/SuperPing-macos.zip ;;
+            Windows)
+              cp build/Release/superping-gui.exe release/superping-gui-windows-x86_64.exe ;;
+          esac
+          ls -la release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ matrix.name }}
+          path: release/*
+          if-no-files-found: error
