@@ -40,6 +40,14 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
       - name: Build
         run: cmake --build build --config Release --parallel
+      - name: Linux - raw-socket fallback (no unprivileged ICMP yet)
+        if: runner.os == 'Linux'
+        run: |
+          sysctl net.ipv4.ping_group_range
+          sudo build/superping 127.0.0.1 -c 3 -i 0.1 --color never
+      - name: Linux - allow unprivileged ICMP datagram sockets
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Ping localhost + analyze the sample log
