@@ -548,14 +548,15 @@ void MainFrame::OpenCsv() {
     HINSTANCE rc = ShellExecuteW(nullptr, L"open", path.wc_str(), nullptr, nullptr, SW_SHOWNORMAL);
     if (reinterpret_cast<intptr_t>(rc) > 32) return;
 #else
-    wxArrayString args;
+    // wx 3.3 has no wxExecute(wxArrayString, flags) — that overload captures stdout.
+    // The argv form is const char* const* (or wchar_t* const*).
+    const wxScopedCharBuffer utf8 = path.ToUTF8();
 #ifdef __APPLE__
-    args.Add("open");
+    const char* argv[] = {"open", utf8.data(), nullptr};
 #else
-    args.Add("xdg-open");
+    const char* argv[] = {"xdg-open", utf8.data(), nullptr};
 #endif
-    args.Add(path);
-    if (wxExecute(args, wxEXEC_ASYNC) != 0) return;
+    if (wxExecute(argv, wxEXEC_ASYNC) != 0) return;
 #endif
     wxMessageBox("Couldn't open the CSV log in the default program.", "SuperPing", wxOK | wxICON_ERROR, this);
 }
