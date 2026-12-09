@@ -137,7 +137,7 @@ std::string rate_limit_notice(const std::string& ip, double requested_interval_s
     char b[256];
     (void)requested_interval_s;
     std::snprintf(b, sizeof b,
-                  "Rate limited to 1 ping/sec: %s is a public address (protects public hosts from flooding). "
+                  "Rate limited to 1 ping/sec: %s is a public address. This limit prevents DoS/DDoS attacks on public hosts. "
                   "Faster intervals work on private/LAN addresses.",
                   ip.c_str());
     return b;

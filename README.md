@@ -134,7 +134,8 @@ The timestamp is local time, taken when the run starts.
 Against any **public** (globally routable) target, SuperPing never sends more than **1 ping per second**. The limit is
 enforced in the shared core engine after DNS resolution, so the CLI and the desktop app both follow it and no flag
 bypasses it. A faster interval (for example Linux/macOS `-i 0.2` or `--interval 0.1`) is raised to 1 s and SuperPing
-prints a short notice. Only private, loopback, link-local and CGNAT addresses may be pinged faster: IPv4 10/8,
+prints a one-line notice that says the limit prevents DoS/DDoS attacks on public hosts (the desktop app shows the
+same notice in its status bar). Only private, loopback, link-local and CGNAT addresses may be pinged faster: IPv4 10/8,
 172.16/12, 192.168/16, 127/8, 169.254/16, 100.64/10, and IPv6 ::1, fc00::/7, fe80::/10. The desktop app shows the
 limit in Advanced Options and puts a notice in the status bar when it clamps.
 

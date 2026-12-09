@@ -93,11 +93,10 @@ void AdvancedDialog::Build() {
         Explain(stop_after_reply_, sp::AdvOptionId::StopAfterReply);
         g->Add(stop_after_reply_, 0, wxLEFT | wxRIGHT | wxBOTTOM, P);
         auto* limit = new wxStaticText(g->GetStaticBox(), wxID_ANY,
-            "Safety limit: public (internet) targets are never pinged faster than
-"
-            "1 ping per second, whatever interval is chosen. Only private, loopback,
-"
-            "link-local and CGNAT addresses may go faster.");
+            "Safety limit: public (internet) targets are never pinged faster than\n"
+            "1 ping per second, whatever interval is chosen. Only private, loopback,\n"
+            "link-local and CGNAT addresses may go faster.\n"
+            "This limit prevents DoS/DDoS attacks on public hosts.");
         limit->Wrap(FromDIP(320));
         g->Add(limit, 0, wxLEFT | wxRIGHT | wxBOTTOM, P);
         left->Add(g, 0, wxEXPAND | wxBOTTOM, P);

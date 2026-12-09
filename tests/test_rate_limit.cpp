@@ -42,6 +42,6 @@ TEST_CASE("rate limit: public targets are clamped to 1 s, local targets are not"
         CHECK(r.interval_s == iv);
     }
     CHECK(rate_limit_notice("203.0.113.5", 0.1) ==
-          "Rate limited to 1 ping/sec: 203.0.113.5 is a public address (protects public hosts from flooding). "
+          "Rate limited to 1 ping/sec: 203.0.113.5 is a public address. This limit prevents DoS/DDoS attacks on public hosts. "
           "Faster intervals work on private/LAN addresses.");
 }
