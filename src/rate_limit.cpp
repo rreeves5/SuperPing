@@ -126,7 +126,11 @@ bool is_public_address(const std::string& ip) { return classify_address(ip) == A
 RateLimitResult apply_rate_limit(double requested_interval_s, AddressScope scope) {
     RateLimitResult r;
     r.interval_s = requested_interval_s;
-    if (scope == AddressScope::Public && requested_interval_s < kPublicMinIntervalS) {
+    if (r.interval_s < kMinIntervalS) {
+        r.interval_s = kMinIntervalS;
+        r.floor_clamped = true;
+    }
+    if (scope == AddressScope::Public && r.interval_s < kPublicMinIntervalS) {
         r.interval_s = kPublicMinIntervalS;
         r.clamped = true;
     }
@@ -140,6 +144,15 @@ std::string rate_limit_notice(const std::string& ip, double requested_interval_s
                   "Rate limited to 1 ping/sec: %s is a public address. This limit prevents DoS/DDoS attacks on public hosts. "
                   "Faster intervals work on private/LAN addresses.",
                   ip.c_str());
+    return b;
+}
+
+std::string interval_floor_notice(double requested_interval_s) {
+    char b[200];
+    std::snprintf(b, sizeof b,
+                  "Interval raised to 0.01 s: %g s is below the smallest interval SuperPing allows (100 pings/sec), "
+                  "which keeps the ping loop and the network from being overrun.",
+                  requested_interval_s);
     return b;
 }
 

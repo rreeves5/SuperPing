@@ -82,3 +82,45 @@ TEST_CASE("support text: appeal first, then the Cash App and X donation links") 
         CHECK(help.compare(help.size() - text.size(), text.size(), text) == 0);   // support block is the last thing in --help
     }
 }
+
+
+TEST_CASE("sub-second intervals are honored for every non-routable target type") {
+    // RFC1918, loopback, link-local, CGNAT, IPv6 loopback / ULA / link-local: never limited, 0.01 s up.
+    for (const char* ip : {"10.1.2.3", "172.16.5.5", "172.31.0.9", "192.168.1.1", "127.0.0.1", "169.254.1.1",
+                           "100.64.1.1", "100.127.0.1", "::1", "fd00::1", "fc00::5", "fe80::1"}) {
+        for (double iv : {0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01}) {
+            INFO(ip << " " << iv);
+            RateLimitResult r = apply_rate_limit(iv, classify_address(ip));
+            CHECK_FALSE(r.clamped);
+            CHECK_FALSE(r.floor_clamped);
+            CHECK(r.interval_s == iv);
+        }
+    }
+}
+
+TEST_CASE("public targets are held to 1 ping per second for every sub-second interval") {
+    for (const char* ip : {"8.8.8.8", "1.1.1.1", "172.32.0.1", "192.169.1.1", "100.128.0.1", "2001:4860:4860::8888"}) {
+        for (double iv : {0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01}) {
+            INFO(ip << " " << iv);
+            RateLimitResult r = apply_rate_limit(iv, classify_address(ip));
+            CHECK(r.clamped);
+            CHECK(r.interval_s == 1.0);
+        }
+    }
+}
+
+TEST_CASE("interval floor: below 0.01 s is raised to 0.01 s and says why, on private and public targets") {
+    RateLimitResult r = apply_rate_limit(0.001, classify_address("192.168.1.1"));
+    CHECK(r.floor_clamped);
+    CHECK_FALSE(r.clamped);
+    CHECK(r.interval_s == kMinIntervalS);
+    r = apply_rate_limit(0.001, classify_address("8.8.8.8"));
+    CHECK(r.floor_clamped);
+    CHECK(r.clamped);
+    CHECK(r.interval_s == 1.0);
+    const std::string n = interval_floor_notice(0.001);
+    CHECK(n.find("0.01") != std::string::npos);
+    CHECK(n.find("0.001") != std::string::npos);
+    CHECK(n.find("allow") != std::string::npos);   // gives the reason
+}
+

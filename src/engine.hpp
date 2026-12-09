@@ -35,7 +35,7 @@ struct PingConfig {
 bool validate_config(PingConfig& c, std::string& err);
 
 // The interval choices offered in the GUI dropdown and documented for the CLI.
-inline constexpr double INTERVAL_CHOICES[] = {1.0, 0.5, 0.25, 0.1, 0.05};
+inline constexpr double INTERVAL_CHOICES[] = {1.0, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01};
 
 class PingEngine {
 public:
@@ -55,6 +55,8 @@ public:
     const Target& target() const { return target_; }
     // Safety rate limit: true when the resolved target is public and the requested interval was below 1 s.
     bool rate_clamped() const { return rate_clamped_; }
+    // True when the requested interval was below the 0.01 s floor and was raised to it (callers print interval_floor_notice()).
+    bool floor_clamped() const { return floor_clamped_; }
     double requested_interval_s() const { return requested_interval_s_; }
     double effective_interval_s() const { return cfg_.interval_s; }
 
@@ -64,6 +66,7 @@ private:
     PingConfig cfg_;
     Target target_;
     bool rate_clamped_ = false;
+    bool floor_clamped_ = false;
     double requested_interval_s_ = 1.0;
     SampleFn on_sample_;
     DoneFn on_done_;

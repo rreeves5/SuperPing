@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
-# SuperPing version: "Beta 0.04", going up by 0.01 per release. Windows file versions map 0.04 -> 0.4.0.0,
+# SuperPing version: "Beta 0.05", going up by 0.01 per release. Windows file versions map 0.05 -> 0.5.0.0,
 # 0.10 -> 0.10.0.0, 1.00 -> 1.0.0.0 (major . hundredths).
-set(SUPERPING_VERSION "0.04")
+set(SUPERPING_VERSION "0.05")
 string(REGEX MATCH "^([0-9]+)\\.([0-9][0-9])$" _sp_ver "${SUPERPING_VERSION}")
 set(SUPERPING_VER_MAJOR ${CMAKE_MATCH_1})
 math(EXPR SUPERPING_VER_MINOR "1${CMAKE_MATCH_2} - 100")

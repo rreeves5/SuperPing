@@ -151,6 +151,7 @@ std::string cli_usage(PingDialect d) {
              "Not supported (clear error): -r -s (record/timestamp route), -j -k (source route),\n"
              "  -R, -S (source address), -p (Hyper-V), -c (compartment).\n"
              "Use --interval for a sub-second interval; Windows ping.exe has no interval flag.\n"
+             "  (-i stays TTL, but a fractional -i such as -i 0.2 is read as the interval in seconds.)\n"
              "Use --log, not -l, for CSV logging (-l is packet size).\n\n";
     } else if (d == PingDialect::Linux) {
         o += "usage: superping <host> [-c count] [-i interval] [-s size] [-W timeout] [-w deadline] [-t TTL]\n"
@@ -458,7 +459,19 @@ bool parse_cli(const std::vector<std::string>& args, CliOptions& o, std::string&
                         if (!take(i, "-w", rest, v) || !set_timeout_ms(o, v, err)) return false;
                         break;
                     case 'i':
-                        if (!take(i, "-i", rest, v) || !set_ttl(o, v, err)) return false;
+                        if (!take(i, "-i", rest, v)) return false;
+                        {
+                            // -i is TTL in Windows ping.exe (a whole number). A fractional value such as 0.2 can only
+                            // mean an interval, so take it as seconds instead of failing; --interval is the documented way.
+                            double dv;
+                            long lv;
+                            if (!to_long(v, lv) && to_double(v, dv) && dv > 0) {
+                                if (!set_interval(o, v, err)) return false;
+                                o.interval_from_i = true;
+                            } else if (!set_ttl(o, v, err)) {
+                                return false;
+                            }
+                        }
                         break;
                     case 'a':
                         if (!rest.empty()) {
@@ -822,7 +835,14 @@ int run_cli(int argc, char** argv) {
         }
         if (!o.log_path.empty()) std::printf("superping: logging to %s\n", o.log_path.c_str());
         if (o.interval_given && d == PingDialect::Windows)
-            std::printf("superping: interval %g s\n", o.ping.interval_s);
+            std::printf("superping: interval %g s\n", engine.effective_interval_s());
+        if (o.interval_from_i)
+            std::fprintf(stderr,
+                         "superping: -i is TTL in Windows ping; %g is not a whole number, so it is used as the interval in seconds "
+                         "(--interval is the documented flag).\n",
+                         engine.requested_interval_s());
+        if (engine.floor_clamped())
+            std::fprintf(stderr, "%s\n", interval_floor_notice(engine.requested_interval_s()).c_str());
         if (engine.rate_clamped())
             std::fprintf(stderr, "%s\n", rate_limit_notice(engine.target().ip, engine.requested_interval_s()).c_str());
         std::printf("\n");
@@ -851,7 +871,7 @@ int run_cli(int argc, char** argv) {
     };
     if (dash) {
         char ivl[32];
-        std::snprintf(ivl, sizeof ivl, "%g", o.ping.interval_s);
+        std::snprintf(ivl, sizeof ivl, "%g", engine.effective_interval_s());
         dash_title = std::string("SuperPing ") + VERSION_LABEL + " - " + o.ping.host +
                      (engine.target().ip == o.ping.host ? "" : " (" + engine.target().ip + ")") + " - every " + ivl +
                      " s - Ctrl+C to stop";

@@ -20,16 +20,22 @@ AddressScope classify_address(const std::string& ip);
 bool is_public_address(const std::string& ip);
 
 inline constexpr double kPublicMinIntervalS = 1.0;
+// Smallest interval SuperPing accepts for any target (100 pings/s). A faster request is raised to this and says so.
+inline constexpr double kMinIntervalS = 0.01;
 
 struct RateLimitResult {
     double interval_s = 1.0;   // interval to use
-    bool clamped = false;      // true when a faster interval was raised to 1 s
+    bool clamped = false;      // true when a faster interval was raised to 1 s (public target)
+    bool floor_clamped = false; // true when the interval was below the 0.01 s floor and was raised to it
 };
-// Applies the public-target limit to a requested interval. Local targets are returned unchanged.
+// Applies the 0.01 s floor, then the public-target limit, to a requested interval. Private / loopback / link-local /
+// CGNAT / ULA targets keep any interval from 0.01 s up (sub-second included).
 RateLimitResult apply_rate_limit(double requested_interval_s, AddressScope scope);
 
 // The one-line notice shown whenever the limit clamps, shared by the CLI (stderr) and the GUI (status bar):
 // "Rate limited to 1 ping/sec: 203.0.113.5 is a public address (protects public hosts from flooding). Faster intervals work on private/LAN addresses."
 std::string rate_limit_notice(const std::string& ip, double requested_interval_s);
+// One-line notice when the requested interval was below the 0.01 s floor and was raised to it (never silent).
+std::string interval_floor_notice(double requested_interval_s);
 
 }  // namespace sp

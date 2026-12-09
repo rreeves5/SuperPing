@@ -4,7 +4,7 @@
 a heuristic **outage analysis**. It comes as a desktop app (`SuperPing` / `superping-gui`) and a command-line
 version (`superping`), both in C++17 with no runtime to install.
 
-© 2026 Richard Reeves. **Beta 0.04** (versions go up by 0.01 per release).
+© 2026 Richard Reeves. **Beta 0.05** (versions go up by 0.01 per release).
 
 ![SuperPing main window, dark mode](docs/gui-main-dark.png)
 
@@ -33,7 +33,7 @@ version (`superping`), both in C++17 with no runtime to install.
     - total downtime and availability
   - a Range filter (all data, 24 h, 7 days, 30 days), Copy Report and Export Report
 - **Help > About** shows SuperPing, the version and "by Richard Reeves". The Windows `.exe` files carry the same
-  credit in Explorer > Properties > Details: © 2026 Richard Reeves, version Beta 0.04.
+  credit in Explorer > Properties > Details: © 2026 Richard Reeves, version Beta 0.05.
 
 | Outage Analysis | About | Light mode |
 |---|---|---|
@@ -139,6 +139,11 @@ same notice in its status bar). Only private, loopback, link-local and CGNAT add
 172.16/12, 192.168/16, 127/8, 169.254/16, 100.64/10, and IPv6 ::1, fc00::/7, fe80::/10. The desktop app shows the
 limit in Advanced Options and puts a notice in the status bar when it clamps.
 
+Private targets are never held to 1 ping/s: any interval from **0.01 s** up works, in the CLI (`--interval 0.2`; on
+Windows a fractional `-i 0.2` is read as the interval too, because a TTL is always a whole number) and in the desktop
+app (dropdown: 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01 s). An interval below 0.01 s is raised to 0.01 s and a notice
+says why. Both the CLI header and the desktop app's rate label show the interval actually in use.
+
 ## CSV log format
 
 ```
@@ -160,7 +165,7 @@ only `epoch_ms`, and skips bad lines.
 | macOS | unprivileged `SOCK_DGRAM` ICMP socket | No |
 | Linux | unprivileged `SOCK_DGRAM` ICMP socket, falling back to `SOCK_RAW` | No, if `net.ipv4.ping_group_range` includes your group (default on Ubuntu, Fedora and most current distros). Otherwise run `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"` or `sudo setcap cap_net_raw+ep superping` |
 
-Beta 0.04 supports IPv4 only.
+Beta 0.05 supports IPv4 only.
 
 ## Build
 

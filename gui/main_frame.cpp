@@ -46,7 +46,8 @@ enum {
     ID_COPY_LOG,
     ID_CLEAR,
 };
-const double kIntervals[] = {1.0, 0.5, 0.25, 0.1, 0.05};
+const double kOldIntervals[] = {1.0, 0.5, 0.25, 0.1, 0.05};   // meaning of the saved "/interval_index" before Beta 0.05
+constexpr int kIntervalCount = static_cast<int>(sizeof(sp::INTERVAL_CHOICES) / sizeof(sp::INTERVAL_CHOICES[0]));
 const int kSizes[] = {32, 56, 64, 128, 256, 512, 1024, 1472};
 const int kTimeouts[] = {250, 500, 1000, 2000, 5000};
 const size_t kMaxRows = 3000000;
@@ -174,16 +175,13 @@ void MainFrame::BuildUi() {
     r1->Add(host_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(14));
     lbl("Interval");
     interval_ = new wxChoice(root, wxID_ANY);
-    interval_->Append("1 s  (default)");
-    interval_->Append("0.5 s");
-    interval_->Append("0.25 s");
-    interval_->Append("0.1 s");
-    interval_->Append("0.05 s");
+    for (int k = 0; k < kIntervalCount; ++k)
+        interval_->Append(wxString::Format(k == 0 ? "%g s  (default)" : "%g s", sp::INTERVAL_CHOICES[k]));
     interval_->SetSelection(0);
     interval_->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { UpdateRateLabel(); UpdateStatusBar(); });
     r1->Add(interval_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
     rate_ = new MutedText(root, "1 ping/s");
-    rate_->SetMinSize(wxSize(FromDIP(70), -1));
+    rate_->SetMinSize(wxSize(FromDIP(125), -1));   // room for "20 pings/s (limited)"
     r1->Add(rate_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
     lbl("Packet size");
     size_ = new wxChoice(root, wxID_ANY);
@@ -311,7 +309,15 @@ wxString MainFrame::DefaultLogDir() {
 void MainFrame::LoadSettings() {
     wxConfigBase* c = wxConfigBase::Get();
     host_->SetValue(c->Read("/host", "8.8.8.8"));
-    interval_->SetSelection(std::clamp(static_cast<int>(c->ReadLong("/interval_index", 0)), 0, 4));
+    {
+        // Beta 0.05 saves the interval itself ("/interval_s"); older versions saved a list position.
+        double want = kOldIntervals[std::clamp(static_cast<int>(c->ReadLong("/interval_index", 0)), 0, 4)];
+        c->Read("/interval_s", &want);
+        int sel = 0;
+        for (int k = 0; k < kIntervalCount; ++k)
+            if (std::fabs(sp::INTERVAL_CHOICES[k] - want) < 1e-9) sel = k;
+        interval_->SetSelection(sel);
+    }
     size_->SetSelection(std::clamp(static_cast<int>(c->ReadLong("/size_index", 0)), 0, 7));
     timeout_->SetSelection(std::clamp(static_cast<int>(c->ReadLong("/timeout_index", 2)), 0, 4));
     log_path_->SetValue(c->Read("/log_path", DefaultLogDir()));
@@ -329,7 +335,7 @@ void MainFrame::LoadSettings() {
 void MainFrame::SaveSettings() {
     wxConfigBase* c = wxConfigBase::Get();
     c->Write("/host", host_->GetValue());
-    c->Write("/interval_index", interval_->GetSelection());
+    c->Write("/interval_s", IntervalSeconds());
     c->Write("/size_index", size_->GetSelection());
     c->Write("/timeout_index", timeout_->GetSelection());
     c->Write("/log_path", log_path_->GetValue());
@@ -340,7 +346,7 @@ void MainFrame::SaveSettings() {
 
 double MainFrame::IntervalSeconds() const {
     int i = interval_->GetSelection();
-    return kIntervals[i < 0 ? 0 : i];
+    return sp::INTERVAL_CHOICES[i < 0 || i >= kIntervalCount ? 0 : i];
 }
 
 void MainFrame::UpdateRateLabel() {
@@ -414,6 +420,14 @@ void MainFrame::StartPinging() {
     rate_notice_ = engine_.rate_clamped()
                  ? wxString::FromUTF8(sp::rate_limit_notice(engine_.target().ip, engine_.requested_interval_s()))
                  : wxString();
+    if (engine_.floor_clamped()) rate_notice_ = wxString::FromUTF8(sp::interval_floor_notice(engine_.requested_interval_s()));
+    // The rate label shows what is really being sent (a public target runs at 1/s whatever the dropdown says).
+    if (engine_.effective_interval_s() != IntervalSeconds()) {
+        double per = 1.0 / engine_.effective_interval_s();
+        rate_->SetLabel(wxString::Format("%g ping%s/s (limited)", per, per == 1 ? "" : "s"));
+    } else {
+        UpdateRateLabel();
+    }
     UpdateControls();
     UpdateStatusBar();
 }

@@ -153,9 +153,9 @@ TEST_CASE("cli common long options and errors") {
 }
 
 TEST_CASE("version and credits") {
-    CHECK(std::string(VERSION_LABEL) == "Beta 0.04");
+    CHECK(std::string(VERSION_LABEL) == "Beta 0.05");
     CHECK(std::string(COPYRIGHT) == "\xC2\xA9 2026 Richard Reeves");
-    CHECK(cli_usage(PingDialect::Linux).find("Beta 0.04") != std::string::npos);
+    CHECK(cli_usage(PingDialect::Linux).find("Beta 0.05") != std::string::npos);
 }
 
 TEST_CASE("internet checksum (RFC 1071 example)") {
@@ -214,3 +214,68 @@ TEST_CASE("engine pings localhost in order (skipped without ICMP permission)") {
     CHECK(got[0].seq == 100);
     CHECK(got[2].seq == 102);
 }
+
+
+TEST_CASE("Windows -i with a fractional value is the interval; a whole number stays TTL") {
+    CliOptions o;
+    std::string err;
+    REQUIRE(parse_cli({"192.168.1.1", "-i", "0.2"}, o, err, PingDialect::Windows));
+    CHECK(o.ping.interval_s == 0.2);
+    CHECK(o.interval_given);
+    CHECK(o.interval_from_i);
+    CHECK(o.ping.ttl == 0);
+
+    CliOptions t;
+    REQUIRE(parse_cli({"192.168.1.1", "-i", "64"}, t, err, PingDialect::Windows));
+    CHECK(t.ping.ttl == 64);
+    CHECK_FALSE(t.interval_from_i);
+    CHECK_FALSE(t.interval_given);
+
+    CliOptions l;
+    REQUIRE(parse_cli({"192.168.1.1", "--interval", "0.2"}, l, err, PingDialect::Windows));
+    CHECK(l.ping.interval_s == 0.2);
+    CHECK_FALSE(l.interval_from_i);
+}
+
+TEST_CASE("engine keeps a sub-second interval on private targets and raises it on none of them") {
+    for (const char* host : {"127.0.0.1", "192.168.1.1", "10.0.0.1", "172.16.0.1", "169.254.1.1", "100.64.0.1"}) {
+        PingEngine e;
+        PingConfig c;
+        c.host = host;
+        c.interval_s = 0.2;
+        c.count = 1;
+        c.timeout_ms = 50;
+        std::string err;
+        REQUIRE(e.start(c, [](const Sample&) {}, [](const std::string&) {}, err));
+        INFO(host);
+        CHECK(e.effective_interval_s() == 0.2);
+        CHECK_FALSE(e.rate_clamped());
+        CHECK_FALSE(e.floor_clamped());
+        e.stop();
+    }
+}
+
+TEST_CASE("engine raises a public target to 1 s and anything under 0.01 s to the floor, flagging both") {
+    PingEngine e;
+    PingConfig c;
+    c.host = "8.8.8.8";
+    c.interval_s = 0.2;
+    c.count = 1;
+    c.timeout_ms = 50;
+    std::string err;
+    REQUIRE(e.start(c, [](const Sample&) {}, [](const std::string&) {}, err));
+    CHECK(e.effective_interval_s() == 1.0);
+    CHECK(e.rate_clamped());
+    CHECK(e.requested_interval_s() == 0.2);
+    e.stop();
+
+    PingEngine f;
+    c.host = "127.0.0.1";
+    c.interval_s = 0.001;
+    REQUIRE(f.start(c, [](const Sample&) {}, [](const std::string&) {}, err));
+    CHECK(f.effective_interval_s() == kMinIntervalS);
+    CHECK(f.floor_clamped());
+    CHECK_FALSE(f.rate_clamped());
+    f.stop();
+}
+

@@ -16,7 +16,6 @@ bool validate_config(PingConfig& c, std::string& err) {
         err = "interval must be between 0.01 and 3600 seconds";
         return false;
     }
-    if (c.interval_s < 0.01) c.interval_s = 0.01;
     if (c.size < 0 || c.size > 65500) {
         err = "packet size must be 0-65500 bytes";
         return false;
@@ -50,10 +49,12 @@ bool PingEngine::start(const PingConfig& cfg, SampleFn on_sample, DoneFn on_done
     if (!resolve_target(cfg_.host, target_, err)) return false;
     // Soft safety limit, after DNS resolution: public targets never faster than 1 ping/s. No option bypasses this.
     // The run keeps going at 1 s; callers print rate_limit_notice() as a warning (no error, no refusal to start).
+    // Private / loopback / link-local / CGNAT targets keep their interval, sub-second included (floor 0.01 s, with a notice).
     requested_interval_s_ = cfg_.interval_s;
     RateLimitResult rl = apply_rate_limit(cfg_.interval_s, classify_address(target_.ip));
     cfg_.interval_s = rl.interval_s;
     rate_clamped_ = rl.clamped;
+    floor_clamped_ = rl.floor_clamped;
     on_sample_ = std::move(on_sample);
     on_done_ = std::move(on_done);
     stop_ = false;
