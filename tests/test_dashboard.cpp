@@ -2,6 +2,7 @@
 #include <vector>
 
 #include "cli.hpp"
+#include "cli.hpp"
 #include "dashboard.hpp"
 #include "doctest.h"
 
@@ -321,4 +322,88 @@ TEST_CASE("dashboard command line options") {
     CHECK(n.ping.count == 5);
     CHECK(n.ping.interval_s == 0.25);
     CHECK(n.no_dashboard);
+}
+
+namespace {
+// Parse with an explicit dialect (as if built on that OS) and report whether the live graph would be drawn.
+struct Mode {
+    bool continuous;
+    bool dash_tty;     // stdout is a terminal
+    bool dash_piped;   // stdout is not a terminal
+};
+Mode mode_for(const std::vector<std::string>& args, PingDialect d) {
+    CliOptions o;
+    std::string err;
+    REQUIRE(parse_cli(args, o, err, d));
+    return {ping_is_continuous(o), cli_dashboard_wanted(o, true, true, "xterm-256color"),
+            cli_dashboard_wanted(o, false, true, "xterm-256color")};
+}
+}  // namespace
+
+TEST_CASE("live graph only on continuous pings: Windows flag style") {
+    const auto W = PingDialect::Windows;
+    Mode m = mode_for({"8.8.8.8"}, W);                     // default: 4 echoes, counted
+    CHECK_FALSE(m.continuous);
+    CHECK_FALSE(m.dash_tty);
+    m = mode_for({"8.8.8.8", "-n", "10"}, W);
+    CHECK_FALSE(m.continuous);
+    CHECK_FALSE(m.dash_tty);
+    m = mode_for({"8.8.8.8", "-t"}, W);                     // -t: until stopped
+    CHECK(m.continuous);
+    CHECK(m.dash_tty);
+    CHECK_FALSE(m.dash_piped);                             // piped without --dashboard: plain lines
+    m = mode_for({"-t", "8.8.8.8", "-n", "3"}, W);          // -t wins over -n (count becomes 0)
+    CHECK(m.continuous);
+}
+
+TEST_CASE("live graph only on continuous pings: Linux flag style") {
+    const auto L = PingDialect::Linux;
+    Mode m = mode_for({"8.8.8.8"}, L);                     // default: until Ctrl+C
+    CHECK(m.continuous);
+    CHECK(m.dash_tty);
+    m = mode_for({"8.8.8.8", "-c", "4"}, L);
+    CHECK_FALSE(m.continuous);
+    CHECK_FALSE(m.dash_tty);
+    m = mode_for({"-c4", "8.8.8.8"}, L);
+    CHECK_FALSE(m.continuous);
+    m = mode_for({"8.8.8.8", "-w", "10"}, L);              // deadline: ends by itself
+    CHECK_FALSE(m.continuous);
+    CHECK_FALSE(m.dash_tty);
+}
+
+TEST_CASE("live graph only on continuous pings: macOS flag style") {
+    const auto M = PingDialect::MacOS;
+    Mode m = mode_for({"8.8.8.8"}, M);                     // default: until Ctrl+C
+    CHECK(m.continuous);
+    CHECK(m.dash_tty);
+    m = mode_for({"8.8.8.8", "-c", "3"}, M);
+    CHECK_FALSE(m.continuous);
+    CHECK_FALSE(m.dash_tty);
+    m = mode_for({"8.8.8.8", "-o"}, M);                     // stop after one reply
+    CHECK_FALSE(m.continuous);
+    m = mode_for({"8.8.8.8", "-t", "10"}, M);              // macOS -t is a deadline
+    CHECK_FALSE(m.continuous);
+}
+
+TEST_CASE("dashboard switches on continuous and counted runs") {
+    for (PingDialect d : {PingDialect::Windows, PingDialect::Linux, PingDialect::MacOS}) {
+        std::vector<std::string> run = {"8.8.8.8"};
+        if (d == PingDialect::Windows) run.push_back("-t");
+
+        std::vector<std::string> no = run;
+        no.push_back("--no-dashboard");                    // suppresses the graph on continuous runs
+        CHECK(mode_for(run, d).dash_tty);
+        CHECK_FALSE(mode_for(no, d).dash_tty);
+
+        std::vector<std::string> forced = run;
+        forced.push_back("--dashboard");                   // forces it when piped, on continuous runs
+        CHECK(mode_for(forced, d).dash_piped);
+    }
+    // Counted runs: --dashboard is ignored, even when piped.
+    CHECK_FALSE(mode_for({"8.8.8.8", "--dashboard"}, PingDialect::Windows).dash_tty);
+    CHECK_FALSE(mode_for({"8.8.8.8", "--dashboard"}, PingDialect::Windows).dash_piped);
+    CHECK_FALSE(mode_for({"8.8.8.8", "-n", "2", "--dashboard"}, PingDialect::Windows).dash_tty);
+    CHECK_FALSE(mode_for({"8.8.8.8", "-c", "2", "--dashboard"}, PingDialect::Linux).dash_tty);
+    CHECK_FALSE(mode_for({"8.8.8.8", "-c", "2", "--dashboard"}, PingDialect::Linux).dash_piped);
+    CHECK_FALSE(mode_for({"8.8.8.8", "-c", "2", "--dashboard"}, PingDialect::MacOS).dash_tty);
 }

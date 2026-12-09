@@ -118,8 +118,9 @@ static std::string extras_help() {
            "      --min-outage N   lost packets in a row that count as an outage (default 2)\n"
            "      --color WHEN     auto | always | never (NO_COLOR is honored)\n"
            "      --no-color       same as --color never\n"
-           "      --no-dashboard   plain ping lines even on a terminal (the live dashboard is the default there)\n"
-           "      --dashboard      draw the live dashboard even when output is not a terminal\n"
+           "      --no-dashboard   plain ping lines, also on continuous pings (the live graph is the default there)\n"
+           "      --dashboard      draw the live graph even when output is not a terminal (continuous pings\n"
+           "                       only; ignored on counted runs)\n"
            "      --ascii          dashboard without Unicode block and box characters\n"
            "      --version        print the version\n"
            "      --help           this help\n";
@@ -657,6 +658,18 @@ std::string win_time(double ms) {
 }
 }  // namespace
 
+bool ping_is_continuous(const CliOptions& o) {
+    if (o.ping.count != 0) return false;          // Windows default 4 / -n N, Linux/macOS -c N
+    if (o.ping.stop_after_reply) return false;    // macOS -o: one reply, then stop
+    if (o.ping.deadline_s > 0) return false;      // Linux -w / macOS -t: stops after the deadline
+    return true;                                  // Windows -t, Linux/macOS with no limit
+}
+
+bool cli_dashboard_wanted(const CliOptions& o, bool is_tty, bool vt_ok, const char* term) {
+    if (!ping_is_continuous(o)) return false;
+    return dashboard_wanted(o.no_dashboard, o.force_dashboard, o.quiet, is_tty, vt_ok, term);
+}
+
 int run_cli(int argc, char** argv) {
     console_init();
     std::vector<std::string> args(argv + 1, argv + argc);
@@ -703,7 +716,7 @@ int run_cli(int argc, char** argv) {
     }
     Stats st;
     LatencyWindow win(90.0);
-    const bool dash = dashboard_wanted(o.no_dashboard, o.force_dashboard, o.quiet, tty, g_vt_ok, std::getenv("TERM"));
+    const bool dash = cli_dashboard_wanted(o, tty, g_vt_ok, std::getenv("TERM"));
     DashStyle dstyle;
     dstyle.color = color;
 #ifdef _WIN32

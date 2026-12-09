@@ -66,7 +66,11 @@ superping --analyze file.csv [--min-outage N]
 
 ### Live dashboard
 
-On an interactive terminal the CLI draws the same two panels as the GUI, redrawn in place four times a second:
+**The live graph appears only on continuous pings**: Windows `superping host -t`, or Linux/macOS `superping host` with no `-c count`.
+Counted and one-shot runs (Windows default 4 echoes or `-n N`; Linux/macOS `-c N`; macOS `-o`; a Linux `-w` / macOS `-t` deadline) print the plain
+ping-style reply lines and the final summary, like the system `ping`.
+
+On a continuous run, an interactive terminal draws the same two panels as the GUI, redrawn in place four times a second:
 
 - **Live latency**: a rolling ~90 s chart (Unicode block characters, y-axis in ms, x-axis `-90 s` ... `now`) with a dashed average line, a cyan latency area and red bands where probes timed out.
 - **Session stats**: SENT, RECEIVED (green), LOSS % (green with no loss, yellow below 5 %, red from 5 %), MIN, AVG, MAX, JITTER (ms) and ELAPSED.
@@ -75,8 +79,8 @@ It adapts to the terminal size (a compact two-line stats view on small terminals
 
 | Option | Effect |
 |---|---|
-| `--no-dashboard` | plain ping lines even on a terminal |
-| `--dashboard` | draw the dashboard even when stdout is not a terminal |
+| `--no-dashboard` | plain ping lines, also on continuous pings |
+| `--dashboard` | draw the live graph even when stdout is not a terminal (continuous pings only; ignored on counted runs) |
 | `--no-color`, `--color never` | no colors (the `NO_COLOR` variable is honored too) |
 | `--ascii` | plain ASCII instead of block/box characters (chosen automatically when the locale is not UTF-8) |
 

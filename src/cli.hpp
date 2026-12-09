@@ -49,6 +49,17 @@ struct CliOptions {
 // Tests pass an explicit dialect so all three flag sets are checked on every OS.
 bool parse_cli(const std::vector<std::string>& args, CliOptions& o, std::string& err);
 bool parse_cli(const std::vector<std::string>& args, CliOptions& o, std::string& err, PingDialect dialect);
+// True when the run pings until the user stops it (Ctrl+C): Windows -t; Linux/macOS with no -c count.
+// Call after parse_cli(), which applies the dialect defaults (Windows default = 4 echoes -> count 4).
+// macOS -o (stop after the first reply) and a Linux -w / macOS -t deadline end the run by themselves, so they are
+// not continuous either.
+bool ping_is_continuous(const CliOptions& o);
+
+// Live-graph policy for a parsed command line: the dashboard appears only on continuous runs, and only when
+// dashboard_wanted() allows it for this terminal. --no-dashboard suppresses it on continuous runs too; on a counted
+// or one-shot run --dashboard is ignored (plain ping lines + summary).
+bool cli_dashboard_wanted(const CliOptions& o, bool is_tty, bool vt_ok, const char* term);
+
 std::string cli_usage();
 std::string cli_usage(PingDialect dialect);
 int run_cli(int argc, char** argv);
