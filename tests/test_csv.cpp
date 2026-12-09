@@ -134,7 +134,11 @@ TEST_CASE("resolve_log_path: explicit file kept, folder or empty gets an auto na
     std::int64_t t = from_local(2026, 12, 9, 4, 30, 0);
     CHECK(resolve_log_path("run7.csv", LogSource::Cli, ".", t) == "run7.csv");
     CHECK(resolve_log_path("logs/ping.csv", LogSource::Cli, ".", t) == "logs/ping.csv");   // explicit even if named ping.csv
+#ifdef _WIN32
+    CHECK(resolve_log_path("", LogSource::Cli, ".", t) == ".\\superping-cli-20261209-043000.csv");
+#else
     CHECK(resolve_log_path("", LogSource::Cli, ".", t) == "./superping-cli-20261209-043000.csv");
+#endif
     CHECK(resolve_log_path("some/folder/", LogSource::Cli, ".", t) == "some/folder/superping-cli-20261209-043000.csv");
     std::filesystem::path dir = std::filesystem::temp_directory_path() / "superping_logname_test";
     std::filesystem::create_directories(dir);
