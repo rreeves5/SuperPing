@@ -113,7 +113,9 @@ static std::string extras_help() {
     return "SuperPing options (all platforms):\n"
            "      --interval SEC   seconds between pings (default 1; 0.5, 0.25, 0.1, 0.05 for sub-second).\n"
            "                       On Linux and macOS this is also -i.\n"
-           "      --log FILE       append every result to a CSV log\n"
+           "      --log [PATH]     append every result to a CSV log. PATH may be a file (used as given) or a folder.\n"
+           "                       Bare --log, or a folder, writes superping-cli-YYYYMMDD-HHMMSS.csv\n"
+           "                       (local time) in that folder or the current folder.\n"
            "      --analyze FILE   heuristic outage analysis of a CSV log (no pinging)\n"
            "      --min-outage N   lost packets in a row that count as an outage (default 2)\n"
            "      --color WHEN     auto | always | never (NO_COLOR is honored)\n"
@@ -381,9 +383,12 @@ bool parse_cli(const std::vector<std::string>& args, CliOptions& o, std::string&
                 o.show_version = true;
             } else if (long_eq(a, "interval")) {
                 if (!need("interval") || !set_interval(o, v, err)) return false;
+            } else if (a == "--log" && (i + 1 >= args.size() || args[i + 1].rfind("--", 0) == 0)) {
+                // Bare --log: automatic name superping-cli-YYYYMMDD-HHMMSS.csv in the current directory.
+                o.log_auto = true;
             } else if (long_eq(a, "log")) {
                 if (!need("log")) return false;
-                o.log_path = v;
+                o.log_path = v;   // a file (as given) or a directory (automatic name inside it)
             } else if (long_eq(a, "analyze")) {
                 if (!need("analyze")) return false;
                 o.analyze_path = v;
@@ -710,6 +715,9 @@ int run_cli(int argc, char** argv) {
 
     PingEngine engine;
     CsvWriter log;
+    if (o.log_auto || !o.log_path.empty()) {
+        o.log_path = resolve_log_path(o.log_auto ? std::string() : o.log_path, LogSource::Cli, ".", now_ms());
+    }
     if (!o.log_path.empty() && !log.open(o.log_path, err)) {
         std::fprintf(stderr, "superping: %s\n", err.c_str());
         return 1;

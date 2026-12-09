@@ -1,6 +1,7 @@
 #include "csvlog.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -8,6 +9,9 @@
 #include <sstream>
 
 #include "timeutil.hpp"
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -229,6 +233,111 @@ CsvReadResult read_csv_file(const std::string& path) {
     while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, n);
     std::fclose(f);
     return parse_csv(text);
+}
+
+const char* log_source_name(LogSource s) { return s == LogSource::Gui ? "gui" : "cli"; }
+
+std::string default_log_filename(LogSource source, std::int64_t t_ms) {
+    LocalTime lt = to_local(t_ms);
+    char b[64];
+    std::snprintf(b, sizeof b, "superping-%s-%04d%02d%02d-%02d%02d%02d.csv", log_source_name(source), lt.year,
+                  lt.month, lt.day, lt.hour, lt.minute, lt.second);
+    return b;
+}
+
+namespace {
+bool digits(const std::string& s, std::size_t from, std::size_t n) {
+    if (from + n > s.size()) return false;
+    for (std::size_t i = from; i < from + n; ++i)
+        if (s[i] < '0' || s[i] > '9') return false;
+    return true;
+}
+bool is_sep(char c) { return c == '/' || c == '\\'; }
+}  // namespace
+
+bool is_default_log_filename(const std::string& name) {
+    // superping-cli-YYYYMMDD-HHMMSS.csv = 9 + 3 + 1 + 8 + 1 + 6 + 4
+    for (const char* src : {"cli", "gui"}) {
+        std::string p = std::string("superping-") + src + "-";
+        if (name.rfind(p, 0) != 0) continue;
+        std::size_t i = p.size();
+        if (!digits(name, i, 8)) continue;
+        i += 8;
+        if (i >= name.size() || name[i] != '-') continue;
+        ++i;
+        if (!digits(name, i, 6)) continue;
+        i += 6;
+        if (name.compare(i, std::string::npos, ".csv") == 0) return true;
+    }
+    return false;
+}
+
+namespace {
+bool path_is_directory(const std::string& path) {
+    if (path.empty()) return false;
+    if (is_sep(path.back())) return true;
+#ifdef _WIN32
+    std::wstring w;
+    int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+    if (n <= 0) return false;
+    w.resize(static_cast<std::size_t>(n));
+    MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, &w[0], n);
+    DWORD a = GetFileAttributesW(w.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+#else
+    struct stat st;
+    return ::stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+#endif
+}
+
+std::string join_path(const std::string& dir, const std::string& name) {
+    if (dir.empty()) return name;
+    if (is_sep(dir.back())) return dir + name;
+#ifdef _WIN32
+    return dir + "\\" + name;
+#else
+    return dir + "/" + name;
+#endif
+}
+}  // namespace
+
+std::string resolve_log_path(const std::string& requested, LogSource source, const std::string& default_dir,
+                             std::int64_t t_ms) {
+    if (requested.empty()) return join_path(default_dir, default_log_filename(source, t_ms));
+    if (path_is_directory(requested)) return join_path(requested, default_log_filename(source, t_ms));
+    return requested;
+}
+
+
+std::string log_path_name(const std::string& path) {
+    std::size_t i = path.size();
+    while (i > 0 && !is_sep(path[i - 1])) --i;
+    return path.substr(i);
+}
+
+std::string log_path_dir(const std::string& path) {
+    std::size_t i = path.size();
+    while (i > 0 && !is_sep(path[i - 1])) --i;
+    while (i > 1 && is_sep(path[i - 1])) --i;   // drop the separator, keep "/" itself
+    return path.substr(0, i);
+}
+
+bool gui_log_is_auto(const std::string& box_path) {
+    if (box_path.empty()) return true;
+    if (path_is_directory(box_path)) return true;
+    std::string name = log_path_name(box_path);
+    std::string lower = name;
+    for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (lower == "ping.csv" || is_default_log_filename(name)) return true;
+    return name.find('.') == std::string::npos;   // no extension: a folder that does not exist yet
+}
+
+std::string gui_log_folder(const std::string& box_path, const std::string& default_dir) {
+    if (box_path.empty()) return default_dir;
+    if (path_is_directory(box_path) && !is_sep(box_path.back())) return box_path;
+    if (log_path_name(box_path).find('.') == std::string::npos) return box_path;   // folder, not created yet
+    std::string d = log_path_dir(box_path);
+    return d.empty() ? default_dir : d;
 }
 
 }  // namespace sp

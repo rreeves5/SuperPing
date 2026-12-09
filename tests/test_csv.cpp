@@ -1,3 +1,5 @@
+#include <filesystem>
+#include "cli.hpp"
 #include "csvlog.hpp"
 #include "doctest.h"
 #include "timeutil.hpp"
@@ -109,4 +111,81 @@ TEST_CASE("fixture: short Windows-style log (CRLF, no epoch column values)") {
     CHECK(r.samples[10].status == Status::Timeout);
     CHECK(r.samples[9].rtt_ms == doctest::Approx(17.8));
     CHECK_FALSE(read_csv_file("/nonexistent/dir/x.csv").error.empty());
+}
+
+TEST_CASE("default log file names carry local timestamp and source") {
+    // 2026-12-09 04:30:00 local time
+    std::int64_t t = from_local(2026, 12, 9, 4, 30, 0);
+    REQUIRE(t > 0);
+    CHECK(default_log_filename(LogSource::Cli, t) == "superping-cli-20261209-043000.csv");
+    CHECK(default_log_filename(LogSource::Gui, t) == "superping-gui-20261209-043000.csv");
+    CHECK(std::string(log_source_name(LogSource::Cli)) == "cli");
+    CHECK(std::string(log_source_name(LogSource::Gui)) == "gui");
+
+    CHECK(is_default_log_filename("superping-cli-20261209-043000.csv"));
+    CHECK(is_default_log_filename("superping-gui-20261209-043000.csv"));
+    CHECK_FALSE(is_default_log_filename("ping.csv"));
+    CHECK_FALSE(is_default_log_filename("superping-cli-2026120-043000.csv"));
+    CHECK_FALSE(is_default_log_filename("superping-gui-20261209-043000.csv.bak"));
+    CHECK_FALSE(is_default_log_filename("my-superping-gui-20261209-043000.csv"));
+}
+
+TEST_CASE("resolve_log_path: explicit file kept, folder or empty gets an auto name") {
+    std::int64_t t = from_local(2026, 12, 9, 4, 30, 0);
+    CHECK(resolve_log_path("run7.csv", LogSource::Cli, ".", t) == "run7.csv");
+    CHECK(resolve_log_path("logs/ping.csv", LogSource::Cli, ".", t) == "logs/ping.csv");   // explicit even if named ping.csv
+    CHECK(resolve_log_path("", LogSource::Cli, ".", t) == "./superping-cli-20261209-043000.csv");
+    CHECK(resolve_log_path("some/folder/", LogSource::Cli, ".", t) == "some/folder/superping-cli-20261209-043000.csv");
+    std::filesystem::path dir = std::filesystem::temp_directory_path() / "superping_logname_test";
+    std::filesystem::create_directories(dir);
+    std::string d = dir.string();
+#ifdef _WIN32
+    CHECK(resolve_log_path(d, LogSource::Gui, ".", t) == d + "\\superping-gui-20261209-043000.csv");
+#else
+    CHECK(resolve_log_path(d, LogSource::Gui, ".", t) == d + "/superping-gui-20261209-043000.csv");
+#endif
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("GUI log box: folder, old ping.csv default and earlier auto names mean auto-name") {
+    CHECK(gui_log_is_auto(""));
+    CHECK(gui_log_is_auto("/home/rich/Documents/superping"));            // folder that does not exist yet
+    CHECK(gui_log_is_auto("/home/rich/Documents/superping/"));
+    CHECK(gui_log_is_auto("/home/rich/Documents/superping/ping.csv"));   // old default
+    CHECK(gui_log_is_auto("C:\\Users\\Rich\\Documents\\superping\\PING.CSV"));
+    CHECK(gui_log_is_auto("/home/rich/Documents/superping/superping-gui-20261209-043000.csv"));
+    CHECK_FALSE(gui_log_is_auto("/home/rich/Documents/router-test.csv"));
+    CHECK_FALSE(gui_log_is_auto("night.csv"));
+
+    CHECK(gui_log_folder("", "/docs/superping") == "/docs/superping");
+    CHECK(gui_log_folder("/home/rich/Documents/superping/superping-gui-20261209-043000.csv", "/docs/superping") ==
+          "/home/rich/Documents/superping");
+    CHECK(gui_log_folder("/logs/", "/docs/superping") == "/logs/");
+    CHECK(gui_log_folder("night.csv", "/docs/superping") == "/docs/superping");
+    CHECK(log_path_dir("a/b/c.csv") == "a/b");
+    CHECK(log_path_name("a\\b\\c.csv") == "c.csv");
+}
+
+TEST_CASE("CLI --log: bare flag means auto name, --log PATH keeps the path") {
+    std::string err;
+    CliOptions a;
+    REQUIRE(parse_cli({"8.8.8.8", "--log"}, a, err));
+    CHECK(a.log_auto);
+    CHECK(a.log_path.empty());
+    CHECK(a.ping.host == "8.8.8.8");
+
+    CliOptions b;
+    REQUIRE(parse_cli({"--log", "run7.csv", "8.8.8.8"}, b, err));
+    CHECK_FALSE(b.log_auto);
+    CHECK(b.log_path == "run7.csv");
+
+    CliOptions c;
+    REQUIRE(parse_cli({"--log=out.csv", "8.8.8.8"}, c, err));
+    CHECK_FALSE(c.log_auto);
+    CHECK(c.log_path == "out.csv");
+
+    CliOptions d;
+    REQUIRE(parse_cli({"8.8.8.8"}, d, err));
+    CHECK_FALSE(d.log_auto);
+    CHECK(d.log_path.empty());
 }

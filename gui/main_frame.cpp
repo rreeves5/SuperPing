@@ -300,15 +300,19 @@ void MainFrame::BuildUi() {
     SetSize(FromDIP(wxSize(1180, 760)));
 }
 
+wxString MainFrame::DefaultLogDir() {
+    wxFileName d(wxStandardPaths::Get().GetDocumentsDir(), wxEmptyString);
+    d.AppendDir("superping");
+    return d.GetPath();
+}
+
 void MainFrame::LoadSettings() {
     wxConfigBase* c = wxConfigBase::Get();
     host_->SetValue(c->Read("/host", "8.8.8.8"));
     interval_->SetSelection(std::clamp(static_cast<int>(c->ReadLong("/interval_index", 0)), 0, 4));
     size_->SetSelection(std::clamp(static_cast<int>(c->ReadLong("/size_index", 0)), 0, 7));
     timeout_->SetSelection(std::clamp(static_cast<int>(c->ReadLong("/timeout_index", 2)), 0, 4));
-    wxFileName def(wxStandardPaths::Get().GetDocumentsDir(), "ping.csv");
-    def.AppendDir("superping");
-    log_path_->SetValue(c->Read("/log_path", def.GetFullPath()));
+    log_path_->SetValue(c->Read("/log_path", DefaultLogDir()));
     log_on_->SetValue(c->ReadBool("/log_on", false));
     adv_ = sp::AdvancedPingOptions{};
     for (const auto& kv : sp::serialize_advanced(adv_)) {
@@ -362,13 +366,25 @@ void MainFrame::StartPinging() {
     }
     if (cfg.host != session_host_ && !rows_.empty()) ClearSession();   // new host = new session
     cfg.first_seq = rows_.empty() ? 1 : rows_.back().seq + 1;
+    run_log_path_.clear();
     if (log_on_->GetValue()) {
-        wxFileName fn(log_path_->GetValue());
-        if (!fn.DirExists()) fn.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
-        if (!csv_.open(log_path_->GetValue().ToStdString(wxConvUTF8), err)) {
+        const std::string box = log_path_->GetValue().ToStdString(wxConvUTF8);
+        std::string target;
+        if (sp::gui_log_is_auto(box)) {
+            // Auto: a new timestamped file per run, superping-gui-YYYYMMDD-HHMMSS.csv, in the log folder.
+            const std::string folder = sp::gui_log_folder(box, DefaultLogDir().ToStdString(wxConvUTF8));
+            target = sp::resolve_log_path(std::string(), sp::LogSource::Gui, folder, sp::now_ms());
+        } else {
+            target = box;   // explicit file, used as given
+        }
+        const wxString dir = wxFileName(wxString::FromUTF8(target)).GetPath();
+        if (!dir.empty() && !wxFileName::DirExists(dir)) wxFileName::Mkdir(dir, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+        if (!csv_.open(target, err)) {
             wxMessageBox(wxString::FromUTF8(err), "SuperPing", wxOK | wxICON_ERROR, this);
             return;
         }
+        run_log_path_ = wxString::FromUTF8(target);
+        if (sp::gui_log_is_auto(box)) log_path_->SetValue(run_log_path_);   // show this run's file
     }
     last_error_.clear();
     bool ok = engine_.start(
@@ -520,8 +536,17 @@ void MainFrame::ClearSession() {
     UpdateStatusBar();
 }
 
+wxString MainFrame::CsvToOpen() const {
+    if (!run_log_path_.empty()) return run_log_path_;   // the current/last run's file
+    if (!log_path_) return wxString();
+    const wxString box = log_path_->GetValue();
+    // Before any run: an explicit file in the box can be opened; a folder (auto-named logs) cannot.
+    if (sp::gui_log_is_auto(box.ToStdString(wxConvUTF8)) && !wxFileName::FileExists(box)) return wxString();
+    return box;
+}
+
 void MainFrame::UpdateCsvOpenControl() {
-    const std::string path = log_path_ ? log_path_->GetValue().ToStdString(wxConvUTF8) : std::string();
+    const std::string path = CsvToOpen().ToStdString(wxConvUTF8);
     const bool exists = !path.empty() && wxFileName::FileExists(wxString::FromUTF8(path));
     const bool ready = sp::csv_ready_to_open(path, exists);
     const char* why = sp::csv_not_ready_reason(path, exists);
@@ -538,7 +563,7 @@ void MainFrame::UpdateCsvOpenControl() {
 }
 
 void MainFrame::OpenCsv() {
-    const wxString path = log_path_->GetValue();
+    const wxString path = CsvToOpen();
     if (!sp::csv_ready_to_open(path.ToStdString(wxConvUTF8), wxFileName::FileExists(path))) {
         UpdateCsvOpenControl();
         return;
@@ -600,7 +625,7 @@ std::vector<sp::Sample> MainFrame::SessionSamples() const {
 
 void MainFrame::OpenAnalysis(const wxString& csv_path) {
     if (!analysis_) {
-        analysis_ = new AnalysisFrame(this, [this] { return SessionSamples(); }, log_path_->GetValue());
+        analysis_ = new AnalysisFrame(this, [this] { return SessionSamples(); }, CsvToOpen());
         apply_theme(analysis_);
     }
     analysis_->Show();

@@ -47,6 +47,7 @@ public:
     void StartPinging();
     void StopPinging();
     void OpenAnalysis(const wxString& csv_path);
+    wxString CsvToOpen() const;      // run_log_path_, or an explicit file in the box
     std::vector<sp::Sample> SessionSamples() const;
     wxString LogPath() const { return log_path_->GetValue(); }
     void SyncTheme() override;
@@ -81,6 +82,8 @@ private:
     SegToggle* theme_ = nullptr;
     wxCheckBox* log_on_ = nullptr;
     wxTextCtrl* log_path_ = nullptr;
+    wxString run_log_path_;          // CSV file written by the current/last run (what Open CSV opens)
+    static wxString DefaultLogDir();  // Documents/superping
     wxButton* browse_ = nullptr;
     wxButton* open_csv_ = nullptr;
     wxButton* advanced_ = nullptr;

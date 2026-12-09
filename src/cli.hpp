@@ -29,6 +29,7 @@ struct CliOptions {
     bool count_given = false;
     bool until_stopped = false;   // Windows -t
     std::string log_path;
+    bool log_auto = false;        // bare --log: timestamped superping-cli-*.csv in the current directory
     std::string analyze_path;
     int min_outage = 2;
     std::string color = "auto";   // auto | always | never

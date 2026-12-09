@@ -16,7 +16,7 @@ version (`superping`), both in C++17 with no runtime to install.
 - A **live latency graph** covers the last 90 s, with timeouts and outages shaded red and a dashed average line.
 - **Session stats** show sent, received, loss %, min / avg / max / jitter (ms) and elapsed time.
 - A **scrolling ping log** has timestamps and tints timeout rows red. A **status bar** sits at the bottom.
-- **Log to file** appends every result to a CSV file you choose. **File > Open CSV** (and the Open CSV button next to the path) opens that log in the system's default program on Windows, macOS and Linux. The command is disabled, with a tooltip, until a log file exists.
+- **Log to file** appends every result to a CSV file. The path box starts out as the folder `Documents/superping`, and each run then writes a new auto-named file, `superping-gui-YYYYMMDD-HHMMSS.csv` (local time), in that folder. To use one fixed file instead, type or browse to a file name (anything other than the old default `ping.csv`). After a run the box shows the file that run wrote. **File > Open CSV** (and the Open CSV button next to the path) opens the current run's log file in the system's default program on Windows, macOS and Linux. The command is disabled, with a tooltip, until a log file exists.
 - **File > Advanced Options** (and the Advanced… button) is the union of every ping option the Windows, Linux and macOS CLIs support: count and deadline, stop after the first reply, Don't Fragment, TTL, TOS, reverse DNS, numeric output, Unix timestamps, source address, interface, and IPv4/IPv6. Settings are saved. Options the engine cannot honour (source address, interface, IPv6, and CLI-only quiet/verbose/outstanding) stay visible but greyed, with a tooltip explaining why.
 - The menus are **File / Edit / View / Analysis / Help**. The theme is **dark by default**, with a **Dark / Light** switch on the toolbar and under View.
 - **Analysis > Outage Analysis** opens a separate window that analyzes the current session or a CSV log
@@ -46,7 +46,7 @@ version (`superping`), both in C++17 with no runtime to install.
 The CLI uses each operating system's native `ping` flags, chosen at compile time. SuperPing extras (`--log`, `--analyze`, `--interval`, `--min-outage`, `--color`, `--no-color`, `--dashboard`, `--no-dashboard`, `--ascii`) are long options on every platform.
 
 ```
-superping <host> [native ping flags] [--log file.csv] [--interval SEC]
+superping <host> [native ping flags] [--log [file.csv|folder]] [--interval SEC]
 superping --analyze file.csv [--min-outage N]
 ```
 
@@ -110,6 +110,24 @@ The exit code is 0 when at least one reply came back, 1 when none did (or no ICM
 
 The desktop app also takes a few options: `superping-gui [host] [--start] [--theme dark|light] [--analyze file.csv]
 [--open analysis|about] [--version]`.
+
+## CSV log file names
+
+Both the CLI and the desktop app name automatic logs the same way, using one shared function in the core library:
+
+```
+superping-cli-YYYYMMDD-HHMMSS.csv    CLI, bare --log (or --log <folder>)
+superping-gui-YYYYMMDD-HHMMSS.csv    desktop app, when the path box holds a folder
+```
+
+The timestamp is local time, taken when the run starts.
+
+- **CLI**: `--log` is optional. Without it nothing is logged. A bare `--log` (last on the line, or followed by another
+  `--option`) writes the auto-named file in the current folder. `--log <folder>` writes it in that folder.
+  `--log <file.csv>` uses that file exactly as given and appends to it.
+- **Desktop app**: logging happens only while **Log to file** is checked. The default folder is `Documents/superping`.
+  Each Start creates a new `superping-gui-...csv` there. If the path box names a specific file, that file is used as given.
+  **Open CSV** opens the file written by the current (or last) run.
 
 ## CSV log format
 
