@@ -4,7 +4,7 @@
 a heuristic **outage analysis**. It comes as a desktop app (`SuperPing` / `superping-gui`) and a command-line
 version (`superping`), both in C++17 with no runtime to install.
 
-© 2026 Richard Reeves. **Beta 0.02** (versions go up by 0.01 per release).
+© 2026 Richard Reeves. **Beta 0.03** (versions go up by 0.01 per release).
 
 ![SuperPing main window, dark mode](docs/gui-main-dark.png)
 
@@ -33,7 +33,7 @@ version (`superping`), both in C++17 with no runtime to install.
     - total downtime and availability
   - a Range filter (all data, 24 h, 7 days, 30 days), Copy Report and Export Report
 - **Help > About** shows SuperPing, the version and "by Richard Reeves". The Windows `.exe` files carry the same
-  credit in Explorer > Properties > Details: © 2026 Richard Reeves, version Beta 0.02.
+  credit in Explorer > Properties > Details: © 2026 Richard Reeves, version Beta 0.03.
 
 | Outage Analysis | About | Light mode |
 |---|---|---|
@@ -150,7 +150,7 @@ only `epoch_ms`, and skips bad lines.
 | macOS | unprivileged `SOCK_DGRAM` ICMP socket | No |
 | Linux | unprivileged `SOCK_DGRAM` ICMP socket, falling back to `SOCK_RAW` | No, if `net.ipv4.ping_group_range` includes your group (default on Ubuntu, Fedora and most current distros). Otherwise run `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"` or `sudo setcap cap_net_raw+ep superping` |
 
-Beta 0.02 supports IPv4 only.
+Beta 0.03 supports IPv4 only.
 
 ## Build
 
