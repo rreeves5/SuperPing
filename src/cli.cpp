@@ -172,7 +172,7 @@ std::string cli_usage(PingDialect d) {
              "  -V, --version  print the version\n"
              "  -h, --help     this help\n"
              "\n"
-             "Not supported (clear error): -f (flood), -l (preload), -p (pattern), -I (interface),\n"
+             "Flood / preload accepted as the fastest interval (0.01 s) before the safety limit. Not supported (clear error): -p (pattern), -I (interface),\n"
              "  -S (sndbuf), -Q (TOS), -R/-T (record/timestamp route), -A -B -b -M -U -r.\n\n";
     } else {
         o += "usage: superping <host> [-c count] [-i interval] [-s size] [-t timeout] [-m TTL] [-W wait]\n"
@@ -194,7 +194,7 @@ std::string cli_usage(PingDialect d) {
              "  --version      print the version\n"
              "  -h, --help     this help\n"
              "\n"
-             "Not supported (clear error): -f (flood), -l (preload), -p (pattern), -S (source),\n"
+             "Flood / preload accepted as the fastest interval (0.01 s) before the safety limit. Not supported (clear error): -p (pattern), -S (source),\n"
              "  -g/-G (source route), -R/-r, -a (audible), -k/-K (traffic class), -I (interface).\n\n";
     }
     o += extras_help();
@@ -566,12 +566,11 @@ bool parse_cli(const std::vector<std::string>& args, CliOptions& o, std::string&
                     o.show_version = true;
                 } else if (f == 'h') {
                     o.show_help = true;
-                } else if (f == 'f') {
-                    err = unsupported(dialect, "-f", "flood");
-                    return false;
-                } else if (f == 'l') {
-                    err = unsupported(dialect, "-l", "preload");
-                    return false;
+                } else if (f == 'f' || f == 'l') {
+                    // Flood / preload ask for the fastest possible rate. Treat that as the smallest interval
+                    // (0.01 s); the engine's safety limit then raises it to 1 s for public targets (soft, with a notice).
+                    o.burst_requested = true;
+                    o.ping.interval_s = 0.01;   // flood wins over any slower -i
                 } else if (f == 'p') {
                     err = unsupported(dialect, "-p", "pattern");
                     return false;

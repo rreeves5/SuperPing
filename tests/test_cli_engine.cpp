@@ -48,8 +48,12 @@ TEST_CASE("Linux iputils flag dialect") {
     CHECK_FALSE(parse_cli({"8.8.8.8", "-i", "zero"}, o, err, PingDialect::Linux));
     CHECK_FALSE(parse_cli({"8.8.8.8", "-s", "70000"}, o, err, PingDialect::Linux));
     CHECK_FALSE(parse_cli({"8.8.8.8", "-c"}, o, err, PingDialect::Linux));
-    CHECK_FALSE(parse_cli({"8.8.8.8", "-f"}, o, err, PingDialect::Linux));
-    CHECK(err.find("flood") != std::string::npos);
+    {
+        CliOptions fl;   // flood is accepted: fastest interval, then the engine safety limit applies
+        REQUIRE(parse_cli({"8.8.8.8", "-f"}, fl, err, PingDialect::Linux));
+        CHECK(fl.burst_requested);
+        CHECK(fl.ping.interval_s == 0.01);
+    }
     CHECK_FALSE(parse_cli({"8.8.8.8", "-6"}, o, err, PingDialect::Linux));
     CHECK(err.find("IPv6") != std::string::npos);
     CHECK_FALSE(parse_cli({"8.8.8.8", "-I", "eth0"}, o, err, PingDialect::Linux));
@@ -123,8 +127,12 @@ TEST_CASE("macOS/BSD ping flag dialect") {
     REQUIRE(parse_cli({"-D", "8.8.8.8"}, dflag, err, PingDialect::MacOS));
     CHECK(dflag.ping.dont_fragment);
 
-    CHECK_FALSE(parse_cli({"8.8.8.8", "-f"}, o, err, PingDialect::MacOS));
-    CHECK(err.find("flood") != std::string::npos);
+    {
+        CliOptions fl;
+        REQUIRE(parse_cli({"8.8.8.8", "-l"}, fl, err, PingDialect::MacOS));
+        CHECK(fl.burst_requested);
+        CHECK(fl.ping.interval_s == 0.01);
+    }
     CHECK_FALSE(parse_cli({"8.8.8.8", "-S", "1.2.3.4"}, o, err, PingDialect::MacOS));
     CHECK_FALSE(parse_cli({"8.8.8.8", "-6"}, o, err, PingDialect::MacOS));
 }

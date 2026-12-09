@@ -45,3 +45,15 @@ TEST_CASE("rate limit: public targets are clamped to 1 s, local targets are not"
           "Rate limited to 1 ping/sec: 203.0.113.5 is a public address. This limit prevents DoS/DDoS attacks on public hosts. "
           "Faster intervals work on private/LAN addresses.");
 }
+
+TEST_CASE("rate limit is a soft clamp: interval falls back to 1 s, nothing fails") {
+    // Public target, flood-speed request (0.01 s): clamped to 1 s, result is still a usable interval.
+    RateLimitResult r = apply_rate_limit(0.01, classify_address("8.8.8.8"));
+    CHECK(r.clamped);
+    CHECK(r.interval_s == 1.0);
+    CHECK(r.interval_s > 0);   // keeps running; the clamp never turns into an error
+    // Private target, flood-speed request: unchanged.
+    r = apply_rate_limit(0.01, classify_address("192.168.1.1"));
+    CHECK_FALSE(r.clamped);
+    CHECK(r.interval_s == 0.01);
+}

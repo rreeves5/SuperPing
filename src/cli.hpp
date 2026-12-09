@@ -24,6 +24,7 @@ struct CliOptions {
     PingConfig ping;
     PingDialect dialect = kNativeDialect;
     bool interval_given = false;
+    bool burst_requested = false; // Linux/macOS -f flood or -l preload: fastest rate (0.01 s), subject to the safety limit
     bool size_given = false;
     bool timeout_given = false;
     bool count_given = false;
