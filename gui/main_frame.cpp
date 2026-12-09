@@ -25,6 +25,7 @@
 #include "analysis_frame.hpp"
 #include "app.hpp"
 #include "icmp.hpp"
+#include "status_color.hpp"
 #include "timeutil.hpp"
 #include "version.hpp"
 
@@ -284,8 +285,9 @@ void MainFrame::BuildUi() {
             bool ok = rows_[r].status == static_cast<std::uint8_t>(sp::Status::Reply);
             st.bad = !ok;
             st.colours.assign(7, wxColour());
-            st.colours[3] = ok ? pal().good : pal().bad;
-            if (ok) st.colours[6] = pal().line;
+            // Good pings (replies) are green across the whole row; timeouts/errors keep the red row tint.
+            if (sp::is_good_ping(static_cast<sp::Status>(rows_[r].status))) st.colours.assign(7, pal().good);
+            else st.colours[3] = pal().bad;
             return st;
         });
     ls->Add(table_, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, P);

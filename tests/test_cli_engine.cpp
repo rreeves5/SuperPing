@@ -145,9 +145,9 @@ TEST_CASE("cli common long options and errors") {
 }
 
 TEST_CASE("version and credits") {
-    CHECK(std::string(VERSION_LABEL) == "Beta 0.03");
+    CHECK(std::string(VERSION_LABEL) == "Beta 0.04");
     CHECK(std::string(COPYRIGHT) == "\xC2\xA9 2026 Richard Reeves");
-    CHECK(cli_usage(PingDialect::Linux).find("Beta 0.03") != std::string::npos);
+    CHECK(cli_usage(PingDialect::Linux).find("Beta 0.04") != std::string::npos);
 }
 
 TEST_CASE("internet checksum (RFC 1071 example)") {

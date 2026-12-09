@@ -4,7 +4,7 @@
 a heuristic **outage analysis**. It comes as a desktop app (`SuperPing` / `superping-gui`) and a command-line
 version (`superping`), both in C++17 with no runtime to install.
 
-© 2026 Richard Reeves. **Beta 0.03** (versions go up by 0.01 per release).
+© 2026 Richard Reeves. **Beta 0.04** (versions go up by 0.01 per release).
 
 ![SuperPing main window, dark mode](docs/gui-main-dark.png)
 
@@ -33,7 +33,7 @@ version (`superping`), both in C++17 with no runtime to install.
     - total downtime and availability
   - a Range filter (all data, 24 h, 7 days, 30 days), Copy Report and Export Report
 - **Help > About** shows SuperPing, the version and "by Richard Reeves". The Windows `.exe` files carry the same
-  credit in Explorer > Properties > Details: © 2026 Richard Reeves, version Beta 0.03.
+  credit in Explorer > Properties > Details: © 2026 Richard Reeves, version Beta 0.04.
 
 | Outage Analysis | About | Light mode |
 |---|---|---|
@@ -72,7 +72,7 @@ ping-style reply lines and the final summary, like the system `ping`.
 
 On a continuous run, an interactive terminal draws the same two panels as the GUI, redrawn in place four times a second:
 
-- **Live latency**: a rolling ~90 s chart (Unicode block characters, y-axis in ms, x-axis `-90 s` ... `now`) with a dashed average line, a cyan latency area and red bands where probes timed out.
+- **Live latency**: a rolling ~90 s chart (Unicode block characters, y-axis in ms, x-axis `-90 s` ... `now`) with a dashed average line, a green latency area (good pings are green everywhere) and red bands where probes timed out.
 - **Session stats**: SENT, RECEIVED (green), LOSS % (green with no loss, yellow below 5 %, red from 5 %), MIN, AVG, MAX, JITTER (ms) and ELAPSED.
 
 It adapts to the terminal size (a compact two-line stats view on small terminals) and follows resizes. Ctrl+C restores the cursor, leaves the last frame on screen and prints the usual ping summary. Piped output, `-q`, `TERM=dumb` and consoles without ANSI support get the plain ping lines instead.
@@ -150,7 +150,7 @@ only `epoch_ms`, and skips bad lines.
 | macOS | unprivileged `SOCK_DGRAM` ICMP socket | No |
 | Linux | unprivileged `SOCK_DGRAM` ICMP socket, falling back to `SOCK_RAW` | No, if `net.ipv4.ping_group_range` includes your group (default on Ubuntu, Fedora and most current distros). Otherwise run `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"` or `sudo setcap cap_net_raw+ep superping` |
 
-Beta 0.03 supports IPv4 only.
+Beta 0.04 supports IPv4 only.
 
 ## Build
 

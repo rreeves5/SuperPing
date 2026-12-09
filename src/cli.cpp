@@ -14,6 +14,7 @@
 #include "csvlog.hpp"
 #include "dashboard.hpp"
 #include "stats.hpp"
+#include "status_color.hpp"
 #include "timeutil.hpp"
 #include "version.hpp"
 
@@ -760,29 +761,29 @@ int run_cli(int argc, char** argv) {
             }
             if (s.status == Status::Reply) {
                 if (d == PingDialect::Windows) {
-                    std::printf("%s%sReply from %s: bytes=%d %s TTL=%d%s\n", prefix.c_str(), C("32").c_str(), s.ip.c_str(),
+                    std::printf("%s%sReply from %s: bytes=%d %s TTL=%d%s\n", prefix.c_str(), C(ansi_status_code(s.status)).c_str(), s.ip.c_str(),
                                 s.bytes, win_time(s.rtt_ms).c_str(), s.ttl, C("0").c_str());
                 } else {
                     // Linux / macOS: "64 bytes from 8.8.8.8: icmp_seq=1 ttl=117 time=16.2 ms"
                     int wire = s.bytes > 0 ? s.bytes + 8 : o.ping.size + 8;
-                    std::printf("%s%s%d bytes from %s: icmp_seq=%ld ttl=%d time=%s ms%s\n", prefix.c_str(), C("32").c_str(),
+                    std::printf("%s%s%d bytes from %s: icmp_seq=%ld ttl=%d time=%s ms%s\n", prefix.c_str(), C(ansi_status_code(s.status)).c_str(),
                                 wire, s.ip.c_str(), s.seq, s.ttl, fmt_ms(s.rtt_ms).c_str(), C("0").c_str());
                 }
             } else if (s.status == Status::Timeout) {
                 if (d == PingDialect::Windows) {
-                    std::printf("%s%sRequest timed out.%s\n", prefix.c_str(), C("31").c_str(), C("0").c_str());
+                    std::printf("%s%sRequest timed out.%s\n", prefix.c_str(), C(ANSI_BAD).c_str(), C("0").c_str());
                 } else if (d == PingDialect::MacOS) {
-                    std::printf("%s%sRequest timeout for icmp_seq %ld%s\n", prefix.c_str(), C("31").c_str(), s.seq,
+                    std::printf("%s%sRequest timeout for icmp_seq %ld%s\n", prefix.c_str(), C(ANSI_BAD).c_str(), s.seq,
                                 C("0").c_str());
                 } else if (o.outstanding || o.verbose) {
-                    std::printf("%s%sno answer yet for icmp_seq=%ld%s\n", prefix.c_str(), C("31").c_str(), s.seq, C("0").c_str());
+                    std::printf("%s%sno answer yet for icmp_seq=%ld%s\n", prefix.c_str(), C(ANSI_BAD).c_str(), s.seq, C("0").c_str());
                 }
             } else {
                 if (d == PingDialect::Windows) {
-                    std::printf("%s%sReply from %s: %s%s\n", prefix.c_str(), C("31").c_str(), s.ip.empty() ? o.ping.host.c_str() : s.ip.c_str(),
+                    std::printf("%s%sReply from %s: %s%s\n", prefix.c_str(), C(ANSI_BAD).c_str(), s.ip.empty() ? o.ping.host.c_str() : s.ip.c_str(),
                                 s.detail.empty() ? status_name(s.status) : s.detail.c_str(), C("0").c_str());
                 } else {
-                    std::printf("%s%sFrom %s: icmp_seq=%ld %s%s\n", prefix.c_str(), C("31").c_str(),
+                    std::printf("%s%sFrom %s: icmp_seq=%ld %s%s\n", prefix.c_str(), C(ANSI_BAD).c_str(),
                                 s.ip.empty() ? o.ping.host.c_str() : s.ip.c_str(), s.seq,
                                 s.detail.empty() ? status_name(s.status) : s.detail.c_str(), C("0").c_str());
                 }

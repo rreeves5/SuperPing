@@ -1,4 +1,5 @@
 #include "dashboard.hpp"
+#include "status_color.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +18,6 @@ const char* const kAsciiBlocks[9] = {" ", "_", ".", ":", "-", "=", "+", "*", "#"
 const char* const kShade = "\xE2\x96\x91";      // light shade: timeout/outage band
 const char* const kDash = "\xE2\x94\x84";       // dashed horizontal: average line
 
-const char* const CYAN = "36";
 const char* const RED = "31";
 const char* const YELLOW = "33";
 const char* const GREEN = "32";
@@ -241,7 +241,7 @@ std::vector<std::string> render_chart(const LatencyWindow& w, double avg_ms, std
             int fill = 0;
             if (col.has_value) fill = std::max(0, std::min(8, eighths_of(col.value) - from_bottom * 8));
             if (fill > 0) {
-                code = CYAN;
+                code = ANSI_GOOD;   // good replies: green (shared status colour rule)
                 glyph = blocks[fill];
             } else if (avg_row_from_bottom == from_bottom) {
                 code = YELLOW;
@@ -377,7 +377,7 @@ std::vector<std::string> render_dashboard(const std::string& title, const Stats&
     out.push_back(truncate_visible(paint(st, "1;36", title), static_cast<size_t>(W)));
 
     std::string left = paint(st, BOLD, "Live latency (ms)");
-    std::string legend = paint(st, CYAN, st.unicode ? kBlocks[8] : "#") + " Latency  " +
+    std::string legend = paint(st, ANSI_GOOD, st.unicode ? kBlocks[8] : "#") + " Latency  " +
                          paint(st, RED, st.unicode ? kShade : "!") + " Timeout/outage  " +
                          paint(st, YELLOW, st.unicode ? kDash : "~") + " avg";
     int gap = W - static_cast<int>(visible_width(left)) - static_cast<int>(visible_width(legend));

@@ -2,8 +2,8 @@
 #include <vector>
 
 #include "cli.hpp"
-#include "cli.hpp"
 #include "dashboard.hpp"
+#include "status_color.hpp"
 #include "doctest.h"
 
 using namespace sp;
@@ -406,4 +406,34 @@ TEST_CASE("dashboard switches on continuous and counted runs") {
     CHECK_FALSE(mode_for({"8.8.8.8", "-c", "2", "--dashboard"}, PingDialect::Linux).dash_tty);
     CHECK_FALSE(mode_for({"8.8.8.8", "-c", "2", "--dashboard"}, PingDialect::Linux).dash_piped);
     CHECK_FALSE(mode_for({"8.8.8.8", "-c", "2", "--dashboard"}, PingDialect::MacOS).dash_tty);
+}
+
+TEST_CASE("shared status colour rule: good pings are green, losses are red") {
+    CHECK(sp::status_tone(Status::Reply) == sp::StatusTone::Good);
+    CHECK(sp::is_good_ping(Status::Reply));
+    for (Status s : {Status::Timeout, Status::Unreachable, Status::Error}) {
+        CHECK(sp::status_tone(s) == sp::StatusTone::Bad);
+        CHECK_FALSE(sp::is_good_ping(s));
+    }
+    CHECK(std::string(sp::ansi_status_code(Status::Reply)) == "32");
+    CHECK(std::string(sp::ansi_status_code(Status::Timeout)) == "31");
+}
+
+TEST_CASE("dashboard chart: good latency bars are green, timeouts stay red") {
+    LatencyWindow w(90.0);
+    const std::int64_t now = 1'000'000;
+    for (int i = 0; i < 30; ++i) w.add(now - 60000 + i * 2000, 20.0, false);
+    w.add(now - 5000, 0, true);
+    DashStyle st;
+    st.color = true;
+    std::string all;
+    for (const std::string& l : render_chart(w, 20.0, now, 80, 8, st)) all += l + "\n";
+    CHECK(all.find("\x1b[32m") != std::string::npos);    // green good bars
+    CHECK(all.find("\x1b[36m") == std::string::npos);    // no cyan latency bars
+    CHECK(all.find("\x1b[31m") != std::string::npos);    // red timeout band
+
+    st.color = false;   // --no-color / redirected: no escape codes at all
+    all.clear();
+    for (const std::string& l : render_chart(w, 20.0, now, 80, 8, st)) all += l + "\n";
+    CHECK(all.find("\x1b[") == std::string::npos);
 }

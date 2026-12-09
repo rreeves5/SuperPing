@@ -373,12 +373,12 @@ void LatencyGraph::OnPaint(wxPaintEvent&) {
             poly.push_back(wxPoint(seg.back().x, plot.GetBottom()));
             poly.push_back(wxPoint(seg.front().x, plot.GetBottom()));
             dc.SetPen(*wxTRANSPARENT_PEN);
-            dc.SetBrush(wxBrush(wxColour(pal().line.Red(), pal().line.Green(), pal().line.Blue(), 40)));
+            dc.SetBrush(wxBrush(wxColour(pal().good.Red(), pal().good.Green(), pal().good.Blue(), 40)));
             dc.DrawPolygon(static_cast<int>(poly.size()), poly.data());
-            dc.SetPen(wxPen(pal().line, FromDIP(2) > 1 ? 2 : 1));
+            dc.SetPen(wxPen(pal().good, FromDIP(2) > 1 ? 2 : 1));
             dc.DrawLines(static_cast<int>(seg.size()), seg.data());
         } else if (seg.size() == 1) {
-            dc.SetPen(wxPen(pal().line, 2));
+            dc.SetPen(wxPen(pal().good, 2));
             dc.DrawCircle(seg[0], 2);
         }
         seg.clear();
