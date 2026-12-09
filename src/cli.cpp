@@ -198,6 +198,7 @@ std::string cli_usage(PingDialect d) {
              "  -g/-G (source route), -R/-r, -a (audible), -k/-K (traffic class), -I (interface).\n\n";
     }
     o += extras_help();
+    o += std::string("\n") + SUPPORT_TEXT;
     return o;
 }
 
@@ -689,7 +690,7 @@ int run_cli(int argc, char** argv) {
         return 0;
     }
     if (o.show_version) {
-        std::printf("SuperPing %s\n%s\n", VERSION_LABEL, COPYRIGHT);
+        std::printf("SuperPing %s\n%s\n\n%s", VERSION_LABEL, COPYRIGHT, SUPPORT_TEXT);
         return 0;
     }
     const bool tty = isatty(fileno(stdout)) != 0;

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <wx/dialog.h>
+#include <wx/hyperlink.h>
 #include <wx/image.h>
 #include <wx/mstream.h>
 #include <wx/sizer.h>
@@ -115,6 +116,23 @@ void show_about(wxWindow* parent) {
     col->Add(by, 0, wxTOP, dlg.FromDIP(12));
     col->Add(tag, 0, wxTOP, dlg.FromDIP(8));
     col->Add(copy, 0, wxTOP | wxBOTTOM, dlg.FromDIP(12));
+    // Support appeal + donation links (shared core text; same wording as CLI --help).
+    auto* appeal = new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8(sp::SUPPORT_APPEAL));
+    appeal->Wrap(dlg.FromDIP(320));
+    col->Add(appeal, 0, wxTOP, dlg.FromDIP(4));
+    auto* support = new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8(sp::SUPPORT_LABEL));
+    support->SetFont(ui_font(0, true));
+    col->Add(support, 0, wxTOP, dlg.FromDIP(8));
+    auto* links = new wxFlexGridSizer(2, dlg.FromDIP(4), dlg.FromDIP(10));
+    auto* cash_name = new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8(sp::DONATION_CASHAPP_NAME) + ":");
+    auto* cash = new wxHyperlinkCtrl(&dlg, wxID_ANY, sp::DONATION_CASHAPP_URL, sp::DONATION_CASHAPP_URL);
+    auto* x_name = new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8(sp::DONATION_X_NAME) + ":");
+    auto* x_link = new wxHyperlinkCtrl(&dlg, wxID_ANY, sp::DONATION_X_URL, sp::DONATION_X_URL);
+    links->Add(cash_name, 0, wxALIGN_CENTER_VERTICAL);
+    links->Add(cash, 0, wxALIGN_CENTER_VERTICAL);
+    links->Add(x_name, 0, wxALIGN_CENTER_VERTICAL);
+    links->Add(x_link, 0, wxALIGN_CENTER_VERTICAL);
+    col->Add(links, 0, wxTOP | wxBOTTOM, dlg.FromDIP(4));
     row->Add(col, 1, wxRIGHT, dlg.FromDIP(20));
     top->Add(row, 1, wxEXPAND);
     auto* ok = new FlatButton(&dlg, wxID_OK, "OK", FlatButton::Kind::Accent);

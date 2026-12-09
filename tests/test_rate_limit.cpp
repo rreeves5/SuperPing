@@ -1,5 +1,7 @@
 #include "doctest.h"
 #include "rate_limit.hpp"
+#include "version.hpp"
+#include "cli.hpp"
 
 using namespace sp;
 
@@ -56,4 +58,27 @@ TEST_CASE("rate limit is a soft clamp: interval falls back to 1 s, nothing fails
     r = apply_rate_limit(0.01, classify_address("192.168.1.1"));
     CHECK_FALSE(r.clamped);
     CHECK(r.interval_s == 0.01);
+}
+
+TEST_CASE("support text: appeal first, then the Cash App and X donation links") {
+    const std::string text = sp::SUPPORT_TEXT;
+    const auto appeal = text.find(sp::SUPPORT_APPEAL);
+    const auto label = text.find(sp::SUPPORT_LABEL);
+    const auto cash = text.find(sp::DONATION_CASHAPP_URL);
+    const auto x = text.find(sp::DONATION_X_URL);
+    CHECK(appeal != std::string::npos);
+    CHECK(label != std::string::npos);
+    CHECK(appeal < label);
+    CHECK(label < cash);
+    CHECK(cash < x);
+    CHECK(std::string(sp::SUPPORT_APPEAL) ==
+          "SuperPing is free and built by one developer. If it's useful to you, please help support me "
+          "so I can keep building it.");
+    CHECK(std::string(sp::DONATION_CASHAPP_URL) == "https://cash.app/$RichardReeves5");
+    CHECK(std::string(sp::DONATION_X_URL) == "https://x.com/rreeves5");
+    for (PingDialect d : {PingDialect::Windows, PingDialect::Linux, PingDialect::MacOS}) {
+        const std::string help = cli_usage(d);
+        CHECK(help.size() >= text.size());
+        CHECK(help.compare(help.size() - text.size(), text.size(), text) == 0);   // support block is the last thing in --help
+    }
 }
