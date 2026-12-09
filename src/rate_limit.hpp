@@ -28,8 +28,8 @@ struct RateLimitResult {
 // Applies the public-target limit to a requested interval. Local targets are returned unchanged.
 RateLimitResult apply_rate_limit(double requested_interval_s, AddressScope scope);
 
-// Short notice shown when the limit kicked in, e.g.
-// "superping: safety limit: 8.8.8.8 is a public address, interval 0.1 s raised to 1 s (max 1 ping/s to public targets)"
+// The one-line notice shown whenever the limit clamps, shared by the CLI (stderr) and the GUI (status bar):
+// "Rate limited to 1 ping/sec: 203.0.113.5 is a public address (protects public hosts from flooding). Faster intervals work on private/LAN addresses."
 std::string rate_limit_notice(const std::string& ip, double requested_interval_s);
 
 }  // namespace sp

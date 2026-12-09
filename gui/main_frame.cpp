@@ -410,8 +410,9 @@ void MainFrame::StartPinging() {
         if (!rn.empty()) session_name_ = rn;
     }
     run_started_ = sp::now_ms();
+    // Same wording as the CLI: the shared core builds the notice.
     rate_notice_ = engine_.rate_clamped()
-                 ? wxString::Format("Safety limit: public target, interval %g s raised to 1 s (max 1 ping/s)", engine_.requested_interval_s())
+                 ? wxString::FromUTF8(sp::rate_limit_notice(engine_.target().ip, engine_.requested_interval_s()))
                  : wxString();
     UpdateControls();
     UpdateStatusBar();
