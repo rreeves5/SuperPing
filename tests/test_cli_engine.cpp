@@ -98,7 +98,13 @@ TEST_CASE("Windows ping.exe flag dialect") {
     CHECK_FALSE(parse_cli({"8.8.8.8", "-r", "4"}, o, err, PingDialect::Windows));
     CHECK(err.find("record route") != std::string::npos);
     CHECK_FALSE(parse_cli({"8.8.8.8", "-6"}, o, err, PingDialect::Windows));
-    CHECK_FALSE(parse_cli({"8.8.8.8", "-i", "0.25"}, o, err, PingDialect::Windows));  // -i is TTL, not interval
+    // Beta 0.05: -i is still TTL when it is a whole number, but a fractional -i is read as the interval in seconds.
+    CHECK_FALSE(parse_cli({"8.8.8.8", "-i", "0.x"}, o, err, PingDialect::Windows));
+    CliOptions fi;
+    REQUIRE(parse_cli({"8.8.8.8", "-i", "0.25"}, fi, err, PingDialect::Windows));
+    CHECK(fi.ping.interval_s == 0.25);
+    CHECK(fi.interval_from_i);
+    CHECK(fi.ping.ttl == 0);
 }
 
 TEST_CASE("macOS/BSD ping flag dialect") {
