@@ -1,4 +1,4 @@
-name: CI
+name: CI (Windows + Linux)
 
 on:
   push:
@@ -23,11 +23,6 @@ jobs:
             binary: build/superping
             artifact: superping-linux-x86_64
             cmake_args: ""
-          - name: macos-universal
-            os: macos-latest
-            binary: build/superping
-            artifact: superping-macos-universal
-            cmake_args: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15'
           - name: windows-x86_64
             os: windows-latest
             binary: build/Release/superping.exe
@@ -79,9 +74,6 @@ jobs:
           - name: linux-x86_64
             os: ubuntu-latest
             cmake_args: ""
-          - name: macos-universal
-            os: macos-latest
-            cmake_args: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15'
           - name: windows-x86_64
             os: windows-latest
             cmake_args: -A x64

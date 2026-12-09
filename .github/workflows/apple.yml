@@ -1,0 +1,81 @@
+# Apple builds (macOS now, iOS later) are LAST priority and run only when started by hand.
+# They are not triggered by pushes or tags, so Windows/Linux CI and releases never wait on them.
+# Optionally attach the macOS assets to an existing release tag (input release_tag).
+name: Apple builds (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to attach the macOS assets to (blank = artifacts only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  cli:
+    name: superping CLI + tests (macos-universal)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Ping localhost + analyze the sample log
+        run: |
+          build/superping --version
+          build/superping 127.0.0.1 -c 5 -i 0.25 --log ping.csv --color never
+          build/superping --analyze ping.csv --color never
+      - name: Stage
+        run: mkdir -p release && cp build/superping release/superping-macos-universal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-macos-universal
+          path: release/*
+          if-no-files-found: error
+
+  gui:
+    name: SuperPing GUI (macos-universal)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (wxWidgets 3.3.4 fetched and linked statically)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSUPERPING_BUILD_GUI=ON -DSUPERPING_WX_FETCH=ON -DSUPERPING_BUILD_TESTS=OFF "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target superping-gui
+      - name: Stage + smoke test
+        run: |
+          mkdir -p release
+          app="build/SuperPing.app"
+          "$app/Contents/MacOS/SuperPing" --version
+          lipo -info "$app/Contents/MacOS/SuperPing"
+          ditto -c -k --keepParent "$app" release/SuperPing-macos.zip
+          ls -la release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-macos-universal
+          path: release/*
+          if-no-files-found: error
+
+  attach:
+    name: Attach macOS assets to release
+    needs: [cli, gui]
+    if: ${{ inputs.release_tag != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-macos-universal"
+          path: assets
+          merge-multiple: true
+      - name: Upload to release ${{ inputs.release_tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la assets
+          gh release upload "${{ inputs.release_tag }}" assets/* --clobber -R "$GITHUB_REPOSITORY"
