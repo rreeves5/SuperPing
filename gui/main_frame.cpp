@@ -75,9 +75,9 @@ MainFrame::MainFrame()
     BuildMenu();
     BuildUi();
     LoadSettings();
-    CreateStatusBar(5);
-    int widths[] = {-2, -2, -2, -4, -2};
-    GetStatusBar()->SetStatusWidths(5, widths);
+    CreateStatusBar(6);
+    int widths[] = {-2, -2, -2, -4, -2, -4};
+    GetStatusBar()->SetStatusWidths(6, widths);
     UpdateControls();
     UpdateStats();
     UpdateStatusBar();
@@ -410,6 +410,9 @@ void MainFrame::StartPinging() {
         if (!rn.empty()) session_name_ = rn;
     }
     run_started_ = sp::now_ms();
+    rate_notice_ = engine_.rate_clamped()
+                 ? wxString::Format("Safety limit: public target, interval %g s raised to 1 s (max 1 ping/s)", engine_.requested_interval_s())
+                 : wxString();
     UpdateControls();
     UpdateStatusBar();
 }
@@ -521,6 +524,7 @@ void MainFrame::UpdateStatusBar() {
     else
         SetStatusText(log_on_->GetValue() ? "Logging to " + wxFileName(log_path_->GetValue()).GetFullName() : wxString("Not logging"), 3);
     SetStatusText(wxString::Format("%.2f%% loss", stats_.loss_pct()), 4);
+    if (!rate_notice_.empty() && GetStatusBar()->GetFieldsCount() > 5) SetStatusText(rate_notice_, 5);
 }
 
 void MainFrame::ClearSession() {

@@ -92,6 +92,14 @@ void AdvancedDialog::Build() {
         stop_after_reply_ = new wxCheckBox(g->GetStaticBox(), wxID_ANY, "Stop after first reply");
         Explain(stop_after_reply_, sp::AdvOptionId::StopAfterReply);
         g->Add(stop_after_reply_, 0, wxLEFT | wxRIGHT | wxBOTTOM, P);
+        auto* limit = new wxStaticText(g->GetStaticBox(), wxID_ANY,
+            "Safety limit: public (internet) targets are never pinged faster than
+"
+            "1 ping per second, whatever interval is chosen. Only private, loopback,
+"
+            "link-local and CGNAT addresses may go faster.");
+        limit->Wrap(FromDIP(320));
+        g->Add(limit, 0, wxLEFT | wxRIGHT | wxBOTTOM, P);
         left->Add(g, 0, wxEXPAND | wxBOTTOM, P);
     }
     {

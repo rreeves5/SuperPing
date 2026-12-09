@@ -23,7 +23,7 @@ option(SUPERPING_WX_FETCH "SUPERPING_BUILD_GUI: download and build wxWidgets 3.3
 # ---- core library (everything except the UIs)
 add_library(superping_core STATIC
   src/timeutil.cpp src/stats.cpp src/icmp_common.cpp src/icmp_posix.cpp src/icmp_windows.cpp
-  src/engine.cpp src/dashboard.cpp src/csvlog.cpp src/analysis.cpp src/ping_options.cpp src/cli.cpp)
+  src/engine.cpp src/dashboard.cpp src/csvlog.cpp src/rate_limit.cpp src/analysis.cpp src/ping_options.cpp src/cli.cpp)
 target_include_directories(superping_core PUBLIC src third_party)
 target_compile_definitions(superping_core PUBLIC SUPERPING_VERSION="${SUPERPING_VERSION}")
 if(MSVC)

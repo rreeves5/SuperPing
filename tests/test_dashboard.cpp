@@ -171,7 +171,7 @@ TEST_CASE("chart: average line and timeout bands") {
     LatencyWindow ok(90.0);
     ok.add(95000, 10, false);
     std::vector<std::string> d = render_chart(ok, 10.0, now, 40, 4, color);
-    CHECK(join(d).find("\x1b[36m") != std::string::npos);  // cyan latency
+    CHECK(join(d).find("\x1b[32m") != std::string::npos);  // green latency (good pings)
 }
 
 TEST_CASE("stats grid shows the eight tiles") {
@@ -423,14 +423,18 @@ TEST_CASE("dashboard chart: good latency bars are green, timeouts stay red") {
     LatencyWindow w(90.0);
     const std::int64_t now = 1'000'000;
     for (int i = 0; i < 30; ++i) w.add(now - 60000 + i * 2000, 20.0, false);
-    w.add(now - 5000, 0, true);
     DashStyle st;
     st.color = true;
     std::string all;
     for (const std::string& l : render_chart(w, 20.0, now, 80, 8, st)) all += l + "\n";
     CHECK(all.find("\x1b[32m") != std::string::npos);    // green good bars
     CHECK(all.find("\x1b[36m") == std::string::npos);    // no cyan latency bars
-    CHECK(all.find("\x1b[31m") != std::string::npos);    // red timeout band
+    LatencyWindow lost(90.0);
+    lost.add(now - 10000, 0, true);                       // timeouts only: red band, no green
+    std::string lb;
+    for (const std::string& l : render_chart(lost, 0.0, now, 80, 8, st)) lb += l + "\n";
+    CHECK(lb.find("\x1b[31m") != std::string::npos);
+    CHECK(lb.find("\x1b[32m") == std::string::npos);
 
     st.color = false;   // --no-color / redirected: no escape codes at all
     all.clear();

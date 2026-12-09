@@ -48,6 +48,11 @@ bool PingEngine::start(const PingConfig& cfg, SampleFn on_sample, DoneFn on_done
     cfg_ = cfg;
     if (!validate_config(cfg_, err)) return false;
     if (!resolve_target(cfg_.host, target_, err)) return false;
+    // Hard safety limit, after DNS resolution: public targets never faster than 1 ping/s. No option bypasses this.
+    requested_interval_s_ = cfg_.interval_s;
+    RateLimitResult rl = apply_rate_limit(cfg_.interval_s, classify_address(target_.ip));
+    cfg_.interval_s = rl.interval_s;
+    rate_clamped_ = rl.clamped;
     on_sample_ = std::move(on_sample);
     on_done_ = std::move(on_done);
     stop_ = false;

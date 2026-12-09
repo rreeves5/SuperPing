@@ -823,6 +823,8 @@ int run_cli(int argc, char** argv) {
         if (!o.log_path.empty()) std::printf("superping: logging to %s\n", o.log_path.c_str());
         if (o.interval_given && d == PingDialect::Windows)
             std::printf("superping: interval %g s\n", o.ping.interval_s);
+        if (engine.rate_clamped())
+            std::fprintf(stderr, "%s\n", rate_limit_notice(engine.target().ip, engine.requested_interval_s()).c_str());
         std::printf("\n");
         std::fflush(stdout);
     }

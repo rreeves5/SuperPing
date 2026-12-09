@@ -82,6 +82,7 @@ private:
     SegToggle* theme_ = nullptr;
     wxCheckBox* log_on_ = nullptr;
     wxTextCtrl* log_path_ = nullptr;
+    wxString rate_notice_;           // safety rate limit notice for the status bar
     wxString run_log_path_;          // CSV file written by the current/last run (what Open CSV opens)
     static wxString DefaultLogDir();  // Documents/superping
     wxButton* browse_ = nullptr;

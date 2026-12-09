@@ -2,6 +2,7 @@
 // in flight at once (e.g. 0.05 s interval with a 1 s timeout), and results are delivered strictly in sequence
 // order from the engine's own thread.
 #pragma once
+#include "rate_limit.hpp"
 #include <atomic>
 #include <condition_variable>
 #include <functional>
@@ -52,12 +53,18 @@ public:
     void request_stop() { stop_ = true; cv_.notify_all(); }
     bool running() const { return running_; }
     const Target& target() const { return target_; }
+    // Safety rate limit: true when the resolved target is public and the requested interval was below 1 s.
+    bool rate_clamped() const { return rate_clamped_; }
+    double requested_interval_s() const { return requested_interval_s_; }
+    double effective_interval_s() const { return cfg_.interval_s; }
 
 private:
     void run();
 
     PingConfig cfg_;
     Target target_;
+    bool rate_clamped_ = false;
+    double requested_interval_s_ = 1.0;
     SampleFn on_sample_;
     DoneFn on_done_;
     std::thread thread_;
